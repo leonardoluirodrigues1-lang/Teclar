@@ -1,6 +1,6 @@
 // modaisDaTurma.tsx — os modais de uma turma do professor, usados na grade
 // (Minhas turmas, ./Turmas.tsx) e na própria turma (./Turma.tsx):
-//   ModalNome      criar e renomear (o criar pede também o semestre)
+//   ModalNome      renomear (criar é o ModalCriarTurma, de ./ImportacaoDeAlunos.tsx)
 //   ModalCapa      outro desenho ou imagem do computador, com prévia
 //   ModalArquivar  confirmação simples: arquivar não apaga nada
 // e mensagemDaFalha, o texto de erro que os três (e a grade) mostram.
@@ -30,7 +30,7 @@ function sortearSemente(): number {
   return Math.floor(Math.random() * 1000000);
 }
 
-// Modal de nome — criar e renomear
+// Modal de nome — renomear
 
 interface PropsModalNome {
   eyebrow: string;
@@ -38,9 +38,7 @@ interface PropsModalNome {
   valor: string;
   rotuloAcao: string;
   textoOcupado: string;
-  /** Mostra o seletor de semestre (só ao criar: o back exige o semestre). */
-  comSemestre?: boolean;
-  enviar: (nome: string, semestre: 1 | 2) => Promise<Turma>;
+  enviar: (nome: string) => Promise<Turma>;
   aoConcluir: (resposta: Turma) => void;
   aoFechar: () => void;
 }
@@ -51,7 +49,6 @@ export function ModalNome({
   valor,
   rotuloAcao,
   textoOcupado,
-  comSemestre = false,
   enviar,
   aoConcluir,
   aoFechar,
@@ -61,8 +58,6 @@ export function ModalNome({
   const [id] = useState(() => `campo-turma-${Date.now().toString(36)}`);
 
   const [nome, setNome] = useState(valor);
-  // Começa no semestre do calendário (jan–jun = 1º); o professor troca se preciso.
-  const [semestre, setSemestre] = useState<1 | 2>(() => (new Date().getMonth() < 6 ? 1 : 2));
   const [erro, setErro] = useState<string | null>(null);
   // Uma requisição por vez: segura o clique repetido e o Enter repetido.
   // O ref é a trava síncrona; o estado é o que o botão mostra.
@@ -84,7 +79,7 @@ export function ModalNome({
     setErro(null);
 
     try {
-      const resposta = await enviar(nome.trim(), semestre);
+      const resposta = await enviar(nome.trim());
       modal.current?.fechar();
       aoConcluir(resposta);
     } catch (excecao) {
@@ -150,20 +145,6 @@ export function ModalNome({
         <p className="erro-campo" id={`${id}-erro`} aria-live="polite">
           {erro}
         </p>
-        {comSemestre && (
-          <>
-            <label htmlFor={`${id}-semestre`}>Semestre</label>
-            <select
-              id={`${id}-semestre`}
-              value={semestre}
-              disabled={ocupado}
-              onChange={(evento) => setSemestre(evento.target.value === '2' ? 2 : 1)}
-            >
-              <option value="1">1º semestre</option>
-              <option value="2">2º semestre</option>
-            </select>
-          </>
-        )}
       </form>
     </Modal>
   );

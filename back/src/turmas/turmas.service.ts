@@ -52,6 +52,8 @@ export interface Turma {
   totalAlunos: number;
   totalExercicios: number;
   periodo?: string;
+  /** O ano da turma (ClassesProf.Ano): a importação por CSV confere as linhas por ele. */
+  ano?: number;
   capaSemente?: number;
   /** Tem imagem enviada (GET /turmas/:id/capa). false: só o desenho da semente. */
   temCapa: boolean;
@@ -300,6 +302,9 @@ function turmaNaForma(linha: TurmaComContagens, temCapa: boolean): Turma {
   const periodo = montarPeriodo(linha.Ano, linha.Semestre);
   if (periodo !== '') {
     turma.periodo = periodo;
+  }
+  if (linha.Ano !== null) {
+    turma.ano = linha.Ano;
   }
   if (linha.CapaSemente !== null) {
     turma.capaSemente = linha.CapaSemente;

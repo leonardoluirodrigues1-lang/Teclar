@@ -260,10 +260,10 @@ const PASSOS: PassoDoTutorial[] = [
       </>
     ),
     texto:
-      'Cada sala tem um código. Você sobe a lista de nomes, passa o código, e cada aluno entra com ele, o próprio nome e uma senha que cria na primeira vez.',
+      'Você sobe a lista de nomes em CSV e o Teclar cria um código de acesso para cada aluno. Cada um entra só com o código dele.',
     itens: [
       { icone: <IconeArquivo />, texto: 'Para uma turma inteira, suba um CSV com os nomes.' },
-      { icone: <IconeTeclado />, texto: 'Passe o código da sala: ele está no topo da turma.' },
+      { icone: <IconeTeclado />, texto: 'Entregue a cada aluno o código dele: copie ou imprima depois da importação.' },
       { icone: <IconeAceito />, texto: 'Esqueceu a senha? Você zera, e ele cria outra.' },
     ],
     painel: <DesenhoConvite />,

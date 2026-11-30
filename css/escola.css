@@ -1854,6 +1854,49 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   color: var(--cor-texto, #fff);
 }
 
+/* --- Importar alunos por CSV (professor/ImportacaoDeAlunos.tsx) ------------
+   O arquivo, a prévia linha a linha e o resultado com os códigos de acesso.
+   No "Criar turma" fica dentro do .campo-modal; na aba Alunos, sozinho. */
+.importacao { margin-top: 18px; }
+.importacao > label {
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cor-texto-fraco, #8a8a8a);
+}
+.importacao-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.importacao-acoes input[type="file"] { flex: 1 1 100%; padding: 8px 0; background: none; border: 0; font-size: 14px; color: var(--cor-texto, #fff); }
+.importacao-previa p { margin: 8px 0; color: var(--cor-texto-suave, #c4c4c4); }
+.importacao-previa strong { color: var(--cor-texto, #fff); }
+.importacao-linhas {
+  max-height: 32vh;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.importacao-linhas li { padding: 8px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 14px; }
+.importacao-numero { font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace); font-size: 12px; color: var(--cor-texto-fraco, #8a8a8a); }
+.importacao-motivo { display: block; margin-top: 2px; font-size: 13px; color: var(--cor-erro, #ff5a5a); }
+.importacao-aviso { color: var(--cor-alerta, #f5b93b); }
+.importacao-resultado section + section { margin-top: 20px; }
+.importacao-resultado h3 { margin-bottom: 6px; font-size: 16px; color: var(--cor-texto, #fff); }
+.importacao-resultado p { color: var(--cor-texto-suave, #c4c4c4); }
+.importacao-codigos { max-height: 36vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.importacao-codigos li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.importacao-codigos strong { font-size: 16px; letter-spacing: 0.12em; color: var(--cor-texto, #fff); user-select: all; }
+
 /* --- Detalhes da turma: o código em destaque ----------------------------- */
 .codigo-turma {
   display: flex;

@@ -31,8 +31,8 @@ import { criarToasts, type Toasts } from '../componentes/toast.js';
 import { desembrulhar } from '../componentes/listaExercicios.js';
 import { normalizar } from '../utils/formato.js';
 import { CapaOuImagem, CartaoDeTurma, sementeDaTurma } from '../componentes/EntradaDoModo.js';
-import { Modal } from '../componentes/ModalReact.js';
 import { mensagemDaFalha, ModalArquivar, ModalCapa, ModalNome } from './modaisDaTurma.js';
+import { ModalCriarTurma } from './ImportacaoDeAlunos.js';
 import { EsqueletoGrade } from '../componentes/Esqueleto.js';
 import { PainelErro, PainelEstado } from '../componentes/PainelErro.js';
 import { ativarSaidaAoNavegar } from '../utils/movimento.js';
@@ -66,8 +66,7 @@ type ModalAberto =
   | { tipo: 'criar'; chave: number; opener: HTMLElement }
   | { tipo: 'renomear'; chave: number; turma: Turma }
   | { tipo: 'capa'; chave: number; turma: Turma }
-  | { tipo: 'arquivar'; chave: number; turma: Turma }
-  | { tipo: 'criada'; chave: number; turma: Turma };
+  | { tipo: 'arquivar'; chave: number; turma: Turma };
 
 let proximaChave = 0;
 
@@ -176,10 +175,9 @@ function Turmas() {
     // flushSync: a grade precisa estar redesenhada ANTES do teste abaixo.
     flushSync(() => atualizarTurmas((lista) => [...lista, nova]));
     // Se o botão que abriu o modal era o do estado vazio, ele não existe
-    // mais. O do cabeçalho existe sempre.
+    // mais. O do cabeçalho existe sempre. O modal continua aberto: mostra o
+    // resultado da importação (e os códigos de acesso) da turma nova.
     if (!document.contains(opener)) btnCriar.current?.focus();
-    // O que o back devolveu: o período e o código que os alunos digitam.
-    setModal({ tipo: 'criada', chave: ++proximaChave, turma: nova });
   }
 
   function aoArquivar(turma: Turma) {
@@ -286,39 +284,12 @@ function Turmas() {
 
     if (modal.tipo === 'criar') {
       return (
-        <ModalNome
+        <ModalCriarTurma
           key={modal.chave}
-          eyebrow="Nova turma"
-          titulo="Criar turma"
-          valor=""
-          rotuloAcao="Criar turma"
-          textoOcupado="Criando…"
-          comSemestre
-          enviar={(nome, semestre) => api.turmas.criar(nome, semestre)}
-          aoConcluir={(nova) => aoCriar(nova, modal.opener)}
+          toasts={toasts}
+          aoCriar={(nova) => aoCriar(nova, modal.opener)}
           aoFechar={fechar}
         />
-      );
-    }
-    if (modal.tipo === 'criada') {
-      const { turma } = modal;
-      return (
-        <Modal
-          key={modal.chave}
-          eyebrow="Turma criada"
-          titulo={turma.nome ?? 'Turma'}
-          acoes={[
-            { rotulo: 'Abrir a turma', principal: true, aoClicar: () => location.assign(hrefDaTurma(turma)) },
-            { rotulo: 'Fechar' },
-          ]}
-          aoFechar={fechar}
-        >
-          <p>{turma.periodo ?? SEM_PERIODO}</p>
-          <p className="codigo-criado col-mono" aria-label={`Código da turma: ${turma.codigo.split('').join(' ')}`}>
-            {turma.codigo}
-          </p>
-          <p>Os alunos entram com este código, o próprio nome e a senha. Ele fica também na página da turma.</p>
-        </Modal>
       );
     }
     if (modal.tipo === 'renomear') {

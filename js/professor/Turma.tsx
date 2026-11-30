@@ -5,8 +5,7 @@
 //
 //   · no topo: Editar turma, Alterar capa e Arquivar turma (os modais de
 //     ./modaisDaTurma.tsx, os mesmos da grade), o resumo (alunos e
-//     atividades) e o CÓDIGO que os alunos digitam no login, com Copiar e
-//     Renovar (para quando ele vazar);
+//     atividades) e o código da turma, com Copiar e Renovar;
 //   · três cartões que funcionam como abas, nesta ordem:
 //   ATIVIDADES          a trilha na visão da turma — cada pedra diz quantos
 //                       concluíram — e a lista de atribuídos, com a barra
@@ -16,11 +15,12 @@
 //                       para cá com ?atribuidos=N;
 //   RELATÓRIO DA TURMA  os números da turma inteira (GET /turmas/:id/relatorio),
 //                       com PDF, CSV e o link para o relatório completo;
-//   ALUNOS              o código para passar à sala (os alunos entram
-//                       sozinhos, POST /auth/aluno) e a lista, com a
-//                       situação do acesso. Cada linha tem um
-//                       "⋯" com "Gerar nova senha provisória" (o aluno não tem
-//                       e-mail: quem esqueceu a senha só volta por aqui) e
+//   ALUNOS              "Importar alunos por CSV" (./ImportacaoDeAlunos.tsx)
+//                       e a lista, com a situação do acesso ("Aguardando
+//                       primeiro acesso"). Cada linha tem um "⋯" com "Emitir
+//                       código" (o primeiro, para quem é de antes do código
+//                       de acesso) ou "Emitir novo código" (perdeu, ou foi
+//                       para a pessoa errada: o anterior deixa de valer) e
 //                       "Remover da turma".
 //
 // Sem ?turma=, ou com um id que o back não conhece, a tela mostra "Turma
@@ -34,8 +34,8 @@ import { guarda } from '../nucleo/guarda.js';
 import type {
   Aluno,
   AtribuicaoProfessor,
+  CodigoEmitido,
   ErroDaApi,
-  SenhaProvisoriaGerada,
   Turma as TurmaDaLista,
   TurmaDetalhe,
 } from '../nucleo/tipos.js';
@@ -54,11 +54,12 @@ import { MenuDeAcoes } from '../componentes/MenuDeAcoes.js';
 import { AvatarDoAluno } from '../componentes/Avatar.js';
 import { RelatorioDaTurma } from './RelatorioDaTurma.js';
 import { ModalPost } from './ModalPost.js';
+import { ModalImportarAlunos } from './ImportacaoDeAlunos.js';
 import { ModalArquivar, ModalCapa, ModalNome } from './modaisDaTurma.js';
 import { Modal, type ModalHandle } from '../componentes/ModalReact.js';
 import { VOLTAR_TURMAS } from '../componentes/Moldura.js';
 import { copiarComAviso } from '../utils/copiar.js';
-import { imprimirSenhas } from '../utils/imprimirSenhas.js';
+import { imprimirCodigos } from '../utils/imprimirCodigos.js';
 import { contagem, formatarData, formatarDataHora, rotuloDificuldade } from '../utils/formato.js';
 import { ordenar } from '../utils/ordenacao.js';
 import { Tabela, type ColunaTabela, type Ordenacao } from '../componentes/Tabela.js';
@@ -90,8 +91,9 @@ type Carga =
 
 type ConfigModal =
   | { chave: number; tipo: 'remover-aluno'; aluno: Aluno }
-  | { chave: number; tipo: 'senha-provisoria'; aluno: Aluno }
-  | { chave: number; tipo: 'mostrar-provisoria'; aluno: Aluno; gerada: SenhaProvisoriaGerada }
+  | { chave: number; tipo: 'emitir-codigo'; aluno: Aluno }
+  | { chave: number; tipo: 'mostrar-codigo'; aluno: Aluno; codigo: string }
+  | { chave: number; tipo: 'importar' }
   | { chave: number; tipo: 'novo-codigo' }
   | { chave: number; tipo: 'remover-atribuicao'; item: AtribuicaoProfessor }
   | { chave: number; tipo: 'post'; exercicioId: string }
@@ -194,6 +196,16 @@ function Turma() {
     );
   }
 
+  // Depois da importação: a lista volta do back, com as matrículas novas.
+  async function recarregarAlunos() {
+    try {
+      const lista = desembrulhar(await api.alunos.daTurma(turmaId));
+      atualizarAlunos(() => lista);
+    } catch (excecao) {
+      toasts.mostrar(mensagemDaFalha(excecao));
+    }
+  }
+
   function atualizarAtribuicoes(transformar: (lista: AtribuicaoProfessor[]) => AtribuicaoProfessor[]) {
     setCarga((atual) =>
       atual.estado === 'pronto' ? { ...atual, atribuicoes: transformar(atual.atribuicoes) } : atual
@@ -265,35 +277,32 @@ function Turma() {
     );
   }
 
-  // O professor não cadastra ninguém: o aluno entra sozinho com o código.
-  const textoDoCodigo = (
-    <>
-      Os alunos entram sozinhos com o código da turma. Passe o código{' '}
-      <strong className="col-mono">{turma?.codigo ?? '—'}</strong> para a sala.
-    </>
+  const abrirImportacao = () => setModal({ chave: ++proximaChave, tipo: 'importar' });
+  const botaoImportar = (
+    <button type="button" className="btn btn-solido tecla tecla-clara" id="btn-importar-alunos" onClick={abrirImportacao}>
+      Importar alunos por CSV
+    </button>
   );
+  const textoDosAlunos =
+    'Cada aluno entra com o próprio código de acesso. Importe a lista da turma por CSV: o Teclar cria a matrícula e o código de cada um.';
 
   function renderizarAlunos() {
     if (alunos.length === 0) {
       return (
-        <PainelEstado
-          titulo="Nenhum aluno ainda"
-          texto={textoDoCodigo}
-        />
+        <PainelEstado titulo="Nenhum aluno ainda" texto={textoDosAlunos}>
+          {botaoImportar}
+        </PainelEstado>
       );
     }
 
-    const semSenha = alunos.filter((a) => !a.senhaDefinida).length;
+    const semCodigo = alunos.filter((a) => !a.temCodigo).length;
     return (
-      <Bloco
-        titulo="Alunos"
-        texto={textoDoCodigo}
-      >
-        {semSenha > 0 && (
+      <Bloco titulo="Alunos" texto={textoDosAlunos} acoes={botaoImportar}>
+        {semCodigo > 0 && (
           <p className="aviso-convite" role="note">
-            {semSenha === 1 ? '1 aluno está com senha provisória.' : `${semSenha} alunos estão com senha provisória.`} Ela vale
-            um login, por 7 dias, e depois o aluno cria a dele. Alguém esqueceu a senha? Use "⋯" › "Gerar nova senha
-            provisória" na linha do aluno.
+            {semCodigo === 1 ? '1 aluno ainda não tem código de acesso.' : `${semCodigo} alunos ainda não têm código de acesso.`} Eles
+            foram cadastrados antes do código e só entram depois que você emitir o primeiro: use "⋯" › "Emitir código" na linha
+            do aluno.
           </p>
         )}
         <Tabela
@@ -325,7 +334,7 @@ function Turma() {
       ),
     },
     { rotulo: 'Acesso', celula: (a) => <SituacaoDoAcesso aluno={a} /> },
-    { rotulo: 'Na lista desde', celula: (a) => formatarData(a.entrouEm) },
+    { rotulo: 'Matriculado em', celula: (a) => formatarData(a.entrouEm) },
     { rotulo: 'Sessões', classe: 'col-numero', celula: (a) => contagem(a.totalSessoes) },
     { rotulo: 'PPM médio', campo: 'ppm', classe: 'col-numero', celula: (a) => contagem(a.wpmMedio) },
     {
@@ -346,8 +355,8 @@ function Turma() {
           rotulo={`Ações de ${aluno.nome}`}
           acoes={[
             {
-              rotulo: 'Gerar nova senha provisória',
-              aoEscolher: () => setModal({ chave: ++proximaChave, tipo: 'senha-provisoria', aluno }),
+              rotulo: aluno.temCodigo ? 'Emitir novo código' : 'Emitir código',
+              aoEscolher: () => setModal({ chave: ++proximaChave, tipo: 'emitir-codigo', aluno }),
             },
             {
               rotulo: 'Remover da turma',
@@ -475,7 +484,7 @@ function Turma() {
           titulo={`Remover ${aluno.nome} da turma?`}
           texto={
             'Por proteção de dados pessoais (LGPD), remover o aluno apaga todo o histórico dele nesta turma. ' +
-            'Ele não conseguirá mais entrar com este código. Esta ação não pode ser desfeita.'
+            'O código de acesso dele deixa de valer. Esta ação não pode ser desfeita.'
           }
           rotuloAcao="Remover da turma"
           enviar={() => api.alunos.remover(turmaId, aluno.id)}
@@ -491,46 +500,50 @@ function Turma() {
       );
     }
 
-    if (modal.tipo === 'senha-provisoria') {
+    if (modal.tipo === 'emitir-codigo') {
       const { aluno } = modal;
       return (
         <ModalRemover
           key={modal.chave}
           eyebrow={aluno.nome}
-          titulo="Gerar nova senha provisória?"
+          titulo={aluno.temCodigo ? 'Emitir um código novo?' : 'Emitir o código de acesso?'}
           texto={
-            (aluno.senhaDefinida ? 'A senha atual dele deixa de valer. ' : '') +
-            'A senha provisória aparece uma vez só, para você entregar ao aluno. Ela vale um login, por 7 dias; ' +
-            'depois ele cria a dele. Se já havia outra provisória, ela deixa de valer. O histórico não muda.'
+            (aluno.temCodigo
+              ? 'O código atual deixa de valer na hora. Use quando o aluno perdeu o código ou ele foi para a pessoa errada. '
+              : 'O aluno foi cadastrado antes do código de acesso e só entra depois de recebê-lo. ') +
+            'O código aparece uma vez só, para você entregar ao aluno. A matrícula e o histórico não mudam.'
           }
-          rotuloAcao="Gerar senha"
-          rotuloOcupado="Gerando…"
-          enviar={() => api.alunos.gerarSenhaProvisoria(turmaId, aluno.id)}
+          rotuloAcao="Emitir código"
+          rotuloOcupado="Emitindo…"
+          enviar={() => api.alunos.emitirCodigo(turmaId, aluno.id)}
           aoConcluir={(resposta) => {
-            const gerada = resposta as SenhaProvisoriaGerada;
-            atualizarAlunos((lista) =>
-              lista.map((a) => (a.id === aluno.id ? { ...a, senhaDefinida: false, provisoriaAte: gerada.expiraEm } : a))
-            );
-            setModal({ chave: ++proximaChave, tipo: 'mostrar-provisoria', aluno, gerada });
+            const { codigo } = resposta as CodigoEmitido;
+            atualizarAlunos((lista) => lista.map((a) => (a.id === aluno.id ? { ...a, temCodigo: true } : a)));
+            setModal({ chave: ++proximaChave, tipo: 'mostrar-codigo', aluno, codigo });
           }}
           aoFechar={fechar}
         />
       );
     }
 
-    if (modal.tipo === 'mostrar-provisoria') {
-      const { aluno, gerada } = modal;
+    if (modal.tipo === 'mostrar-codigo') {
+      const { aluno, codigo } = modal;
       return (
         <Modal
           key={modal.chave}
           eyebrow={aluno.nome}
-          titulo="Senha provisória"
+          titulo="Código de acesso"
           acoes={[
+            {
+              rotulo: 'Copiar',
+              fecha: false,
+              aoClicar: () => copiarComAviso(codigo, toasts, 'Código copiado'),
+            },
             {
               rotulo: 'Imprimir',
               fecha: false,
               aoClicar: () => {
-                if (!imprimirSenhas({ nome: turma?.nome ?? '', codigo: turma?.codigo ?? '' }, [{ nome: aluno.nome, ...gerada }])) {
+                if (!imprimirCodigos(turma?.nome ?? '', [{ nome: aluno.nome, codigo }])) {
                   toasts.mostrar('O navegador bloqueou a janela de impressão');
                 }
               },
@@ -542,12 +555,28 @@ function Turma() {
             focarAba('alunos');
           }}
         >
-          <p className="senha-provisoria col-mono">{gerada.senhaProvisoria}</p>
+          <p className="senha-provisoria col-mono">{codigo}</p>
           <p>
-            Código da turma <strong className="col-mono">{turma?.codigo}</strong>. Vale um login, até{' '}
-            {formatarData(gerada.expiraEm)}. Ela não aparece de novo: anote ou imprima agora.
+            O aluno entra com este código em "Sou aluno", agora e nas próximas vezes. Ele não aparece de novo: copie ou
+            imprima agora.
           </p>
         </Modal>
+      );
+    }
+
+    if (modal.tipo === 'importar') {
+      return (
+        <ModalImportarAlunos
+          key={modal.chave}
+          turma={turma as TurmaDaLista}
+          jaNaTurma={alunos.map((a) => a.nome)}
+          toasts={toasts}
+          aoImportar={recarregarAlunos}
+          aoFechar={() => {
+            fechar();
+            focarAba('alunos');
+          }}
+        />
       );
     }
 
@@ -558,9 +587,8 @@ function Turma() {
           eyebrow="Código da turma"
           titulo="Renovar o código?"
           texto={
-            `O código ${turma?.codigo ?? ''} deixa de valer na hora: quem tentar entrar com ele não consegue. ` +
-            'As senhas que já existem continuam funcionando com o código novo — a pessoal e a provisória. ' +
-            'Avise a turma do código novo. Use quando o código vazar para quem não é da turma.'
+            `O código ${turma?.codigo ?? ''} dá lugar a um novo. Ele só identifica a turma: os códigos de acesso ` +
+            'dos alunos continuam valendo.'
           }
           rotuloAcao="Renovar código"
           rotuloOcupado="Gerando…"
@@ -691,8 +719,8 @@ function Turma() {
     </>
   );
 
-  // O código da turma, em destaque: é o que os alunos digitam no login,
-  // junto com o nome e a senha.
+  // O código da turma. Ele identifica a sala; o aluno entra com o código
+  // de acesso dele, que sai na importação (aba Alunos).
   const codigo = (
     <section className="codigo-turma vidro" aria-labelledby="codigo-turma-rotulo">
       <div>
@@ -702,7 +730,8 @@ function Turma() {
         <p className="codigo-turma-valor col-mono">{turma?.codigo ?? '—'}</p>
       </div>
       <p className="codigo-turma-texto">
-        Os alunos entram com este código, o próprio nome e a senha. Compartilhe só com quem é da turma.
+        Identifica a turma. Os alunos não usam este código para entrar: cada um entra com o próprio código de acesso, gerado
+        na aba Alunos.
       </p>
       {turma && (
         <div className="codigo-turma-acoes">
@@ -765,16 +794,14 @@ function porExtenso(n: number, um: string, varios: string): string {
 
 
 // A situação do acesso, como os dados da API dizem:
-//   senhaDefinida            -> a pessoal já foi criada (bcrypt no banco);
-//   provisoriaAte no futuro  -> a provisória ainda vale um login;
-//   nenhuma das duas         -> primeiro acesso pendente: precisa de uma
-//                               provisória nova (o "⋯" da linha).
+//   sem código               -> de antes do código de acesso: o professor
+//                               emite o primeiro (o "⋯" da linha);
+//   aguardandoPrimeiroAcesso -> tem código, ainda não entrou;
+//   senão                    -> já entrou com o código.
 function SituacaoDoAcesso({ aluno }: { aluno: Aluno }) {
-  if (aluno.senhaDefinida) return <span className="etiqueta etiqueta-ok">Senha pessoal criada</span>;
-  if (aluno.provisoriaAte) {
-    return <span className="etiqueta etiqueta-espera">Provisória válida até {formatarData(aluno.provisoriaAte)}</span>;
-  }
-  return <span className="etiqueta etiqueta-alerta">Primeiro acesso pendente</span>;
+  if (!aluno.temCodigo) return <span className="etiqueta etiqueta-alerta">Sem código</span>;
+  if (aluno.aguardandoPrimeiroAcesso) return <span className="etiqueta etiqueta-espera">Aguardando primeiro acesso</span>;
+  return <span className="etiqueta etiqueta-ok">Já entrou</span>;
 }
 
 // "X de Y alunos concluíram", com a barra. Contagem que o back não mandou
@@ -818,7 +845,7 @@ function valorOrdenavelAluno(aluno: Aluno, campo: string): string | number | nul
   return null;
 }
 
-// Modal de confirmação — remover aluno, senha provisória, código novo e remover
+// Modal de confirmação — remover aluno, emitir código, código novo e remover
 // atribuição
 
 interface PropsModalRemover {

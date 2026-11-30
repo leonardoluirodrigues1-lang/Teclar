@@ -1,0 +1,523 @@
+// ImportacaoDeAlunos.tsx — "Importar alunos por CSV", nos dois lugares em
+// que o professor cadastra alunos:
+//   ModalCriarTurma      o formulário "Criar turma" (Minhas turmas): nome,
+//                        ano, semestre e, se quiser, o arquivo. Cria a turma
+//                        e importa as linhas válidas; se a importação falhar,
+//                        tenta de novo na turma já criada.
+//   ModalImportarAlunos  Alunos › "Importar alunos por CSV" de uma turma
+//                        existente: a turma aberta é o destino.
+// Os dois usam o mesmo leitor (utils/listaDeAlunos.ts), a mesma prévia
+// (CampoDaLista) e o mesmo resultado (ResultadoDaImportacao), com os
+// códigos de acesso dos novos para copiar ou imprimir. Quem cria a matrícula
+// e gera o código é o back; os códigos só aparecem nesta resposta.
+
+import { useId, useMemo, useRef, useState } from 'react';
+import { api } from '../nucleo/api.js';
+import type { ResultadoImportacao, Turma } from '../nucleo/tipos.js';
+import type { Toasts } from '../componentes/toast.js';
+import { Modal, type AcaoModal } from '../componentes/ModalReact.js';
+import { baixarCsv, decodificarCsv, slug } from '../utils/csv.js';
+import { lerListaDeAlunos, modeloDaLista, nomesParaImportar, type LeituraDaLista, type TurmaDeDestino } from '../utils/listaDeAlunos.js';
+import { copiarComAviso } from '../utils/copiar.js';
+import { imprimirCodigos } from '../utils/imprimirCodigos.js';
+import { validarNomeTurma } from '../utils/validacao.js';
+import { mensagemDaFalha } from './modaisDaTurma.js';
+
+// --- O arquivo e a prévia ----------------------------------------------------
+
+/** O arquivo escolhido e a leitura dele para o destino de agora. */
+function useListaDeAlunos(destino: TurmaDeDestino, jaNaTurma: readonly string[]) {
+  const [arquivo, setArquivo] = useState<{ nome: string; texto: string } | null>(null);
+  // Lido de novo quando o destino muda: no "Criar turma", o professor pode
+  // escolher o arquivo antes de terminar de digitar o nome ou o ano.
+  const leitura = useMemo(
+    () => (arquivo ? lerListaDeAlunos(arquivo.texto, destino, jaNaTurma) : null),
+    [arquivo, destino.nome, destino.ano, jaNaTurma]
+  );
+  const nomes = leitura ? nomesParaImportar(leitura.linhas) : [];
+  return {
+    arquivo,
+    leitura,
+    nomes,
+    async escolher(escolhido: File | undefined) {
+      setArquivo(escolhido ? { nome: escolhido.name, texto: decodificarCsv(await escolhido.arrayBuffer()) } : null);
+    },
+    tirar: () => setArquivo(null),
+  };
+}
+
+type Lista = ReturnType<typeof useListaDeAlunos>;
+
+function descreverDestino(destino: TurmaDeDestino): string {
+  const nome = destino.nome.trim() || 'turma sem nome';
+  return destino.ano === null ? nome : `${nome} · ${destino.ano}`;
+}
+
+function CampoDaLista({ lista, destino, desativado }: { lista: Lista; destino: TurmaDeDestino; desativado: boolean }) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const { leitura } = lista;
+  const comProblema = leitura ? leitura.linhas.filter((l) => l.problema !== null).length : 0;
+
+  return (
+    <div className="importacao">
+      <label htmlFor={`${id}-arquivo`}>Importar alunos por CSV</label>
+      <p className="ajuda-campo" id={`${id}-dica`}>
+        Colunas nome_aluno, ano_turma e nome_turma. O ano e o nome da turma servem para conferir se a linha é desta turma.
+      </p>
+      <div className="importacao-acoes">
+        <input
+          type="file"
+          id={`${id}-arquivo`}
+          ref={input}
+          accept=".csv,text/csv,text/plain"
+          aria-describedby={`${id}-dica`}
+          disabled={desativado}
+          onChange={(evento) => lista.escolher(evento.target.files?.[0])}
+        />
+        <button
+          type="button"
+          className="btn btn-vidro vidro tecla btn-pequeno"
+          disabled={desativado}
+          onClick={() => baixarCsv(`modelo-alunos-${slug(destino.nome)}.csv`, modeloDaLista(destino))}
+        >
+          Baixar modelo
+        </button>
+        {lista.arquivo && (
+          <button
+            type="button"
+            className="btn btn-vidro vidro tecla btn-pequeno"
+            disabled={desativado}
+            onClick={() => {
+              lista.tirar();
+              if (input.current) input.current.value = '';
+            }}
+          >
+            Tirar arquivo
+          </button>
+        )}
+      </div>
+
+      {leitura && <PreviaDaLista leitura={leitura} destino={destino} comProblema={comProblema} prontos={lista.nomes.length} />}
+    </div>
+  );
+}
+
+function PreviaDaLista({
+  leitura,
+  destino,
+  comProblema,
+  prontos,
+}: {
+  leitura: LeituraDaLista;
+  destino: TurmaDeDestino;
+  comProblema: number;
+  prontos: number;
+}) {
+  if (leitura.erro) {
+    return (
+      <p className="erro-campo" role="alert">
+        {leitura.erro}
+      </p>
+    );
+  }
+  return (
+    <div className="importacao-previa">
+      <p>
+        Turma de destino: <strong>{descreverDestino(destino)}</strong>
+      </p>
+      <p aria-live="polite">
+        {porExtenso(prontos, 'aluno pronto', 'alunos prontos')} para importar
+        {comProblema > 0 && `, ${porExtenso(comProblema, 'linha com problema', 'linhas com problema')} (não entra${comProblema === 1 ? '' : 'm'})`}.
+      </p>
+      {leitura.linhas.length > 0 && (
+        <ul className="importacao-linhas">
+          {leitura.linhas.map((l) => (
+            <li key={l.linha} className={l.problema ? 'importacao-linha-erro' : undefined}>
+              <span className="importacao-numero">Linha {l.linha}</span> <strong>{l.nome}</strong>
+              {l.problema && <span className="importacao-motivo">{l.problema}</span>}
+              {l.aviso && <span className="importacao-motivo importacao-aviso">{l.aviso}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// --- O resultado -------------------------------------------------------------
+
+/** As linhas que a prévia já recusou, para entrarem em "Linhas com erro". */
+type Recusadas = { linha: number; nome: string; problema: string }[];
+
+function recusadasDa(leitura: LeituraDaLista | null): Recusadas {
+  return leitura ? leitura.linhas.filter((l) => l.problema !== null).map((l) => ({ ...l, problema: l.problema as string })) : [];
+}
+
+export function ResultadoDaImportacao({
+  nomeDaTurma,
+  resultado,
+  recusadas,
+  toasts,
+}: {
+  nomeDaTurma: string;
+  resultado: ResultadoImportacao;
+  recusadas: Recusadas;
+  toasts: Toasts;
+}) {
+  const { adicionados, jaEstavam, falhas } = resultado;
+  const erros = recusadas.length + falhas.length;
+  const todos = adicionados.map((a) => `${a.nome}: ${a.codigo}`).join('\n');
+
+  return (
+    <div className="importacao-resultado">
+      <section aria-labelledby="titulo-adicionados">
+        <h3 id="titulo-adicionados">Adicionados ({adicionados.length})</h3>
+        {adicionados.length > 0 ? (
+          <>
+            <p>
+              Cada aluno entra com o próprio código. Entregue a cada um o dele: os códigos não aparecem de novo, então copie
+              ou imprima agora.
+            </p>
+            <div className="importacao-acoes">
+              <button
+                type="button"
+                className="btn btn-vidro vidro tecla btn-pequeno"
+                onClick={() => {
+                  if (!imprimirCodigos(nomeDaTurma, adicionados)) toasts.mostrar('O navegador bloqueou a janela de impressão');
+                }}
+              >
+                Imprimir códigos
+              </button>
+              <button type="button" className="btn btn-vidro vidro tecla btn-pequeno" onClick={() => copiarComAviso(todos, toasts, 'Códigos copiados')}>
+                Copiar todos
+              </button>
+            </div>
+            <ul className="importacao-codigos">
+              {adicionados.map((a) => (
+                <li key={a.id}>
+                  <span>{a.nome}</span>
+                  <strong className="col-mono">{a.codigo}</strong>
+                  <button
+                    type="button"
+                    className="btn btn-vidro vidro tecla btn-pequeno"
+                    aria-label={`Copiar o código de ${a.nome}`}
+                    onClick={() => copiarComAviso(a.codigo, toasts, `Código de ${a.nome} copiado`)}
+                  >
+                    Copiar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p>Nenhum aluno novo.</p>
+        )}
+      </section>
+
+      {jaEstavam.length > 0 && (
+        <section aria-labelledby="titulo-ja-estavam">
+          <h3 id="titulo-ja-estavam">Já estavam na turma ({jaEstavam.length})</h3>
+          <p>
+            Continuam com a matrícula, o código e o histórico de antes. Se algum for outra pessoa com o mesmo nome, importe de
+            novo com o sobrenome.
+          </p>
+          <ul className="importacao-linhas">
+            {jaEstavam.map((nome) => (
+              <li key={nome}>{nome}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {erros > 0 && (
+        <section aria-labelledby="titulo-linhas-com-erro">
+          <h3 id="titulo-linhas-com-erro">Linhas com erro ({erros})</h3>
+          <p>Não entraram. Corrija no arquivo e importe de novo: quem já entrou não é duplicado.</p>
+          <ul className="importacao-linhas">
+            {recusadas.map((l) => (
+              <li key={`linha-${l.linha}`} className="importacao-linha-erro">
+                <span className="importacao-numero">Linha {l.linha}</span> <strong>{l.nome}</strong>
+                <span className="importacao-motivo">{l.problema}</span>
+              </li>
+            ))}
+            {falhas.map((f, i) => (
+              <li key={`falha-${i}`} className="importacao-linha-erro">
+                <strong>{f.nome}</strong>
+                <span className="importacao-motivo">{f.motivo}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+// --- Alunos › Importar alunos por CSV (turma existente) ----------------------
+
+const SEM_NOMES: readonly string[] = [];
+
+export function ModalImportarAlunos({
+  turma,
+  jaNaTurma,
+  toasts,
+  aoImportar,
+  aoFechar,
+}: {
+  turma: Turma;
+  jaNaTurma: readonly string[];
+  toasts: Toasts;
+  /** Depois de importar: a tela busca a lista de alunos de novo. */
+  aoImportar: () => void;
+  aoFechar: () => void;
+}) {
+  const destino = useMemo<TurmaDeDestino>(() => ({ nome: turma.nome ?? '', ano: turma.ano ?? null }), [turma.nome, turma.ano]);
+  const lista = useListaDeAlunos(destino, jaNaTurma);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
+
+  async function importar() {
+    if (ocupado || lista.nomes.length === 0) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      setResultado(await api.alunos.importar(turma.id, lista.nomes));
+      aoImportar();
+    } catch (excecao) {
+      // Importar de novo não duplica ninguém: o mesmo botão é o "tentar de novo".
+      setErro(mensagemDaFalha(excecao));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const acoes: AcaoModal[] = resultado
+    ? [{ rotulo: 'Pronto', principal: true }]
+    : [
+        {
+          rotulo: ocupado ? 'Importando…' : `Importar ${porExtenso(lista.nomes.length, 'aluno', 'alunos')}`,
+          principal: true,
+          fecha: false,
+          aoClicar: importar,
+          disabled: ocupado || lista.nomes.length === 0,
+        },
+        { rotulo: 'Cancelar', disabled: ocupado },
+      ];
+
+  return (
+    <Modal eyebrow={turma.nome ?? 'Turma'} titulo={resultado ? 'Resultado da importação' : 'Importar alunos por CSV'} acoes={acoes} aoFechar={aoFechar}>
+      {resultado ? (
+        <ResultadoDaImportacao nomeDaTurma={turma.nome ?? ''} resultado={resultado} recusadas={recusadasDa(lista.leitura)} toasts={toasts} />
+      ) : (
+        <>
+          <CampoDaLista lista={lista} destino={destino} desativado={ocupado} />
+          <p className="erro-campo" aria-live="polite">
+            {erro}
+          </p>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+// --- Minhas turmas › Criar turma ---------------------------------------------
+
+type Etapa =
+  | { tipo: 'formulario' }
+  // A turma existe; a importação, se houve arquivo, deu certo (ou não havia).
+  | { tipo: 'pronta'; turma: Turma; resultado: ResultadoImportacao | null }
+  // A turma existe, mas a importação falhou: tenta de novo nela.
+  | { tipo: 'falhou'; turma: Turma; mensagem: string };
+
+export function ModalCriarTurma({
+  toasts,
+  aoCriar,
+  aoFechar,
+}: {
+  toasts: Toasts;
+  /** A turma nova, para a grade mostrar já (antes da importação acabar). */
+  aoCriar: (turma: Turma) => void;
+  aoFechar: () => void;
+}) {
+  const id = useId();
+  const campoNome = useRef<HTMLInputElement>(null);
+  const campoAno = useRef<HTMLInputElement>(null);
+
+  const [nome, setNome] = useState('');
+  const [ano, setAno] = useState(() => String(new Date().getFullYear()));
+  // Começa no semestre do calendário (jan–jun = 1º); o professor troca se preciso.
+  const [semestre, setSemestre] = useState<1 | 2>(() => (new Date().getMonth() < 6 ? 1 : 2));
+  const [erroNome, setErroNome] = useState<string | null>(null);
+  const [erroAno, setErroAno] = useState<string | null>(null);
+  const [etapa, setEtapa] = useState<Etapa>({ tipo: 'formulario' });
+  // Uma requisição por vez: o ref é a trava síncrona; o estado, o que o botão mostra.
+  const enviando = useRef(false);
+  const [ocupado, setOcupado] = useState(false);
+
+  const anoNumero = anoDoCampo(ano);
+  const destino = useMemo<TurmaDeDestino>(() => ({ nome, ano: anoNumero ?? null }), [nome, anoNumero]);
+  const lista = useListaDeAlunos(destino, SEM_NOMES);
+
+  async function importarNa(turma: Turma) {
+    try {
+      const resultado = lista.nomes.length > 0 ? await api.alunos.importar(turma.id, lista.nomes) : null;
+      setEtapa({ tipo: 'pronta', turma, resultado });
+    } catch (excecao) {
+      setEtapa({ tipo: 'falhou', turma, mensagem: mensagemDaFalha(excecao) });
+    }
+  }
+
+  async function criar() {
+    if (enviando.current) return;
+    const problemaNoNome = validarNomeTurma(nome);
+    const problemaNoAno = anoNumero === undefined ? 'Informe o ano com 4 números, ex.: 2026.' : null;
+    setErroNome(problemaNoNome);
+    setErroAno(problemaNoAno);
+    if (problemaNoNome || problemaNoAno) {
+      (problemaNoNome ? campoNome : campoAno).current?.focus();
+      return;
+    }
+
+    enviando.current = true;
+    setOcupado(true);
+    try {
+      const turma = await api.turmas.criar(nome.trim(), semestre, anoNumero ?? undefined);
+      aoCriar(turma);
+      await importarNa(turma);
+    } catch (excecao) {
+      // A turma não foi criada: o erro fica embaixo do nome, e nada se perde.
+      setErroNome(mensagemDaFalha(excecao));
+      campoNome.current?.focus();
+    } finally {
+      enviando.current = false;
+      setOcupado(false);
+    }
+  }
+
+  async function tentarDeNovo(turma: Turma) {
+    if (enviando.current) return;
+    enviando.current = true;
+    setOcupado(true);
+    await importarNa(turma);
+    enviando.current = false;
+    setOcupado(false);
+  }
+
+  const hrefDaTurma = (turma: Turma) => `turma.html?${new URLSearchParams({ turma: turma.id, aba: 'alunos' })}`;
+
+  let acoes: AcaoModal[];
+  let conteudo;
+  if (etapa.tipo === 'formulario') {
+    acoes = [
+      { rotulo: ocupado ? 'Criando…' : 'Criar turma', principal: true, fecha: false, aoClicar: criar, disabled: ocupado },
+      { rotulo: 'Cancelar', disabled: ocupado },
+    ];
+    conteudo = (
+      <form
+        className="campo-modal"
+        noValidate
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          criar();
+        }}
+      >
+        <label htmlFor={`${id}-nome`}>Nome da turma</label>
+        <input
+          type="text"
+          id={`${id}-nome`}
+          ref={campoNome}
+          value={nome}
+          maxLength={100}
+          autoComplete="off"
+          aria-describedby={`${id}-erro-nome`}
+          aria-invalid={Boolean(erroNome)}
+          disabled={ocupado}
+          onChange={(evento) => setNome(evento.target.value)}
+          onBlur={() => nome !== '' && setErroNome(validarNomeTurma(nome))}
+        />
+        <p className="erro-campo" id={`${id}-erro-nome`} aria-live="polite">
+          {erroNome}
+        </p>
+
+        <label htmlFor={`${id}-ano`}>Ano</label>
+        <input
+          type="text"
+          inputMode="numeric"
+          id={`${id}-ano`}
+          ref={campoAno}
+          value={ano}
+          maxLength={4}
+          autoComplete="off"
+          aria-describedby={`${id}-erro-ano`}
+          aria-invalid={Boolean(erroAno)}
+          disabled={ocupado}
+          onChange={(evento) => setAno(evento.target.value)}
+        />
+        <p className="erro-campo" id={`${id}-erro-ano`} aria-live="polite">
+          {erroAno}
+        </p>
+
+        <label htmlFor={`${id}-semestre`}>Semestre</label>
+        <select id={`${id}-semestre`} value={semestre} disabled={ocupado} onChange={(evento) => setSemestre(evento.target.value === '2' ? 2 : 1)}>
+          <option value="1">1º semestre</option>
+          <option value="2">2º semestre</option>
+        </select>
+
+        <CampoDaLista lista={lista} destino={destino} desativado={ocupado} />
+        <p className="ajuda-campo">Sem arquivo, a turma nasce vazia: dá para importar depois, na aba Alunos.</p>
+      </form>
+    );
+  } else if (etapa.tipo === 'falhou') {
+    const { turma } = etapa;
+    acoes = [
+      { rotulo: ocupado ? 'Importando…' : 'Tentar de novo', principal: true, fecha: false, aoClicar: () => tentarDeNovo(turma), disabled: ocupado },
+      { rotulo: 'Fechar', disabled: ocupado },
+    ];
+    conteudo = (
+      <div>
+        <p>A turma foi criada, mas os alunos não foram importados.</p>
+        <p className="erro-campo" role="alert">
+          {etapa.mensagem}
+        </p>
+        <p>Tente de novo agora: a importação vai para esta mesma turma.</p>
+      </div>
+    );
+  } else {
+    const { turma, resultado } = etapa;
+    acoes = [
+      { rotulo: 'Abrir a turma', principal: true, aoClicar: () => location.assign(hrefDaTurma(turma)) },
+      { rotulo: 'Fechar' },
+    ];
+    conteudo = resultado ? (
+      <ResultadoDaImportacao nomeDaTurma={turma.nome ?? ''} resultado={resultado} recusadas={recusadasDa(lista.leitura)} toasts={toasts} />
+    ) : (
+      <p>Turma criada sem alunos. Para cadastrar, use Alunos › Importar alunos por CSV na página da turma.</p>
+    );
+  }
+
+  return (
+    <Modal
+      eyebrow={etapa.tipo === 'formulario' ? 'Nova turma' : 'Turma criada'}
+      titulo={etapa.tipo === 'formulario' ? 'Criar turma' : etapa.turma.nome ?? 'Turma'}
+      acoes={acoes}
+      aoAbrir={() => campoNome.current?.focus()}
+      aoFechar={aoFechar}
+    >
+      {conteudo}
+    </Modal>
+  );
+}
+
+// "2026" -> 2026; em branco -> null (turma sem ano); outra coisa -> undefined (erro).
+function anoDoCampo(texto: string): number | null | undefined {
+  const limpo = texto.trim();
+  if (limpo === '') return null;
+  return /^\d{4}$/.test(limpo) ? Number(limpo) : undefined;
+}
+
+// "1 aluno", "28 alunos", "0 alunos".
+function porExtenso(n: number, um: string, varios: string): string {
+  return `${n} ${n === 1 ? um : varios}`;
+}
