@@ -29,6 +29,8 @@ export interface ColunaTabela<T> {
   campo?: string;
   /** Classe do <td> (col-mono, col-numero...), fixa ou por linha. */
   classe?: string | ((linha: T) => string | undefined);
+  /** Fica parada à esquerda quando a tabela rola para o lado (col-fixa). */
+  fixa?: boolean;
   celula: (linha: T) => ReactNode;
 }
 
@@ -66,7 +68,8 @@ export function Tabela<T>({
   }
 
   function classeDe(coluna: ColunaTabela<T>, linha: T): string | undefined {
-    return typeof coluna.classe === 'function' ? coluna.classe(linha) : coluna.classe;
+    const classe = typeof coluna.classe === 'function' ? coluna.classe(linha) : coluna.classe;
+    return coluna.fixa ? [classe, 'col-fixa'].filter(Boolean).join(' ') : classe;
   }
 
   return (
@@ -77,7 +80,7 @@ export function Tabela<T>({
             {colunas.map((coluna) => {
               if (!coluna.campo) {
                 return (
-                  <th key={coluna.rotulo} scope="col">
+                  <th key={coluna.rotulo} scope="col" className={coluna.fixa ? 'col-fixa' : undefined}>
                     {comPpm(coluna.rotulo)}
                   </th>
                 );
@@ -88,6 +91,7 @@ export function Tabela<T>({
                 <th
                   key={coluna.rotulo}
                   scope="col"
+                  className={coluna.fixa ? 'col-fixa' : undefined}
                   aria-sort={ativo ? (direcao === 'asc' ? 'ascending' : 'descending') : 'none'}
                 >
                   <button

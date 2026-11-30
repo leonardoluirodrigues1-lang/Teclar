@@ -325,6 +325,8 @@ function Turma() {
     {
       rotulo: 'Aluno',
       campo: 'nome',
+      // Fixa à esquerda: rolando para o lado até "Ações", o nome continua à vista.
+      fixa: true,
       // A foto que o aluno pôs em Configurações, ou a inicial.
       celula: (a) => (
         <span className="celula-aluno">

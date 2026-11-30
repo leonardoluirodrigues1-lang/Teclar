@@ -683,6 +683,22 @@ ul { list-style: none; }
 .tabela tbody tr + tr td { border-top: 1px solid var(--cor-borda, #2b2b2b); }
 .tabela tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
 
+/* Coluna fixa (ColunaTabela fixa: o nome do aluno na aba Alunos): fica
+   parada à esquerda quando o .tabela-painel rola para o lado. Fundo opaco
+   da superfície do painel, para o que passa por baixo não aparecer, e um
+   filete à direita marcando a borda. No hover da linha, o mesmo realce
+   das outras células, por cima do fundo opaco. */
+.tabela .col-fixa {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--cor-superficie, #0e0e0e);
+  box-shadow: inset -1px 0 0 var(--cor-borda, #2b2b2b);
+}
+.tabela tbody tr:hover td.col-fixa {
+  background: linear-gradient(rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.03)), var(--cor-superficie, #0e0e0e);
+}
+
 /* Cabeçalho ordenável: botão sem cara de botão, só o cursor e o hover
    entregam que dá para clicar. */
 .tabela-ordenar {
