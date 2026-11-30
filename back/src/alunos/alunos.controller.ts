@@ -13,7 +13,7 @@ import type {
   CorpoDaImportacao,
   DesempenhoAluno,
   ResultadoImportacao,
-  SenhaProvisoriaGerada,
+  CodigoEmitido,
 } from './alunos.service.js';
 
 @Controller('turmas/:turmaId/alunos')
@@ -26,8 +26,8 @@ export class AlunosController {
     return this.alunos.listar(requisicao.identidade, turmaId);
   }
 
-  // OBSOLETA: nenhuma tela chama (o aluno entra sozinho, POST /auth/aluno).
-  // Fica para não quebrar quem usa a API; ver o contrato.
+  // Os nomes do CSV que o professor confirmou na prévia. Cada nome novo
+  // vira matrícula com o seu código, que vai em texto só nesta resposta.
   // @HttpCode porque o Nest responde POST com 201, e o contrato diz 200.
   @Post('importar')
   @HttpCode(HttpStatus.OK)
@@ -49,15 +49,15 @@ export class AlunosController {
     return this.alunos.remover(requisicao.identidade, turmaId, alunoId);
   }
 
-  // 200 com a senha em texto: é a única vez que ela sai do back.
-  @Post(':alunoId/senha-provisoria')
+  // 200 com o código em texto: é a única vez que ele sai do back.
+  @Post(':alunoId/codigo')
   @HttpCode(HttpStatus.OK)
-  gerarSenhaProvisoria(
+  emitirCodigo(
     @Req() requisicao: RequisicaoComIdentidade,
     @Param('turmaId') turmaId: string,
     @Param('alunoId') alunoId: string,
-  ): Promise<SenhaProvisoriaGerada> {
-    return this.alunos.gerarSenhaProvisoria(requisicao.identidade, turmaId, alunoId);
+  ): Promise<CodigoEmitido> {
+    return this.alunos.emitirCodigo(requisicao.identidade, turmaId, alunoId);
   }
 
   @Get(':alunoId/desempenho')

@@ -2,14 +2,16 @@
 // Teste de fumaça das cinco rotas de /turmas/:turmaId/alunos, feito por
 // HTTP (fetch) contra o back rodando, sem navegador. Cobre:
 //   GET    .../alunos — ordem alfabética, agregados do back (null para quem
-//     nunca treinou), senha nunca sai.
-//   POST   .../alunos/importar — as três listas; repetido na lista e já na
-//     turma comparados sem maiúscula nem acento; importação parcial; 400.
-//   POST   .../alunos/:alunoId/senha-provisoria — e a senha provisória de
-//     ponta a ponta: login com ela (uso único, validade, sem hash nenhuma
-//     senha entra), /auth/eu com precisaTrocarSenha e POST /aluno/senha.
+//     nunca treinou), "Aguardando primeiro acesso", o código nunca sai.
+//   POST   .../alunos/importar — as três listas; cada nome novo com o seu
+//     código (no banco só o SHA-256); repetido na lista e já na turma
+//     comparados sem maiúscula nem acento; reimportar preserva matrícula e
+//     código; importação parcial; 400.
+//   POST   .../alunos/:alunoId/codigo — emitir o primeiro código (aluno de
+//     antes do código de acesso) e trocar: o anterior deixa de entrar, o
+//     histórico fica; o mesmo nome em duas turmas são dois códigos.
 //   DELETE .../alunos/:alunoId — as sessões dele somem junto (CASCADE,
-//     conferido no banco) e o login dele para de funcionar.
+//     conferido no banco) e o código dele para de funcionar.
 //   GET    .../alunos/:alunoId/desempenho — sessões e médias batendo.
 //   E, em todas: sem token 401, token de aluno 403 TIPO_INVALIDO, turma de
 //   outro professor ou aluno de outra turma 404 NAO_ENCONTRADO.
@@ -19,7 +21,7 @@
 //   2. npm run build && npm run start:prod   (em outro terminal)
 //   3. npm run test:alunos
 //
-// Só lê as turmas do seed: importa, gera provisória e remove numa turma que ele mesmo
+// Só lê as turmas do seed: importa, emite código e remove numa turma que ele mesmo
 // cria. Grava no banco direto (pelo BancoService do dist/) uma sessão,
 // porque ainda não há rota de sessão do mundo Escola — é ela que prova o
 // CASCADE do DELETE. Cada execução cria uma turma "Teste alunos <horário>";
@@ -27,7 +29,7 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { BancoService } from '../dist/banco/banco.service.js';
 
 const URL = 'http://localhost:3000/api';
@@ -63,16 +65,18 @@ function ehVazio204(resposta) {
   return resposta.status === 204 && resposta.texto === '';
 }
 
+// Conta entra por e-mail (POST /auth/login); aluno, só com o código de acesso (POST /auth/aluno).
 async function entrar(credenciais) {
-  const r = await chamar('POST', '/auth/login', credenciais);
+  const r = await chamar('POST', credenciais.email ? '/auth/login' : '/auth/aluno', credenciais);
   assert.equal(r.status, 200, `login de ${JSON.stringify(credenciais)}`);
   return r.corpo.token;
 }
 
 const banco = new BancoService();
+const sha256 = (texto) => createHash('sha256').update(texto).digest('hex');
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const aluno = await entrar({ codigo: 'K7M2QX', nome: 'Ana Pires', senha: 'aluno2026' });
+const aluno = await entrar({ codigo: 'TECANA23' });
 
 // A turma do teste, do professor u-2.
 let r = await chamar('POST', '/turmas', { nome: `Teste alunos ${Date.now()}`, semestre: 1 }, prof);
@@ -87,7 +91,7 @@ const CINCO_ROTAS = [
   ['GET', '/turmas/turma-1/alunos'],
   ['POST', '/turmas/turma-1/alunos/importar', { nomes: ['Intruso'] }],
   ['DELETE', '/turmas/turma-1/alunos/al-44'],
-  ['POST', '/turmas/turma-1/alunos/al-44/senha-provisoria'],
+  ['POST', '/turmas/turma-1/alunos/al-44/codigo'],
   ['GET', '/turmas/turma-1/alunos/al-44/desempenho'],
 ];
 
@@ -113,13 +117,12 @@ confere(
   JSON.stringify(primeira.adicionados.map((a) => a.nome)) === JSON.stringify(['Ana Pires', 'Bruno Sato', 'Carla Nunes']),
 );
 confere(
-  'importar: aluno novo sem senha e sem agregados (null, não 0)',
+  'importar: aluno novo "Aguardando primeiro acesso", com código e sem agregados (null, não 0)',
   primeira.adicionados.every(
     (a) =>
-      a.senhaDefinida === false &&
-      /^[a-z2-9]{6}$/.test(a.senhaProvisoria) &&
-      a.provisoriaAte === a.expiraEm &&
-      Math.abs(Date.parse(a.expiraEm) - Date.now() - 7 * 24 * 3600 * 1000) < 60 * 1000 &&
+      a.aguardandoPrimeiroAcesso === true &&
+      a.temCodigo === true &&
+      /^[A-Z2-9]{8}$/.test(a.codigo) &&
       a.totalSessoes === 0 &&
       a.wpmMedio === null &&
       a.precisaoMedia === null &&
@@ -138,7 +141,15 @@ confere('importar: 5 falhas no total', primeira.falhas.length === 5);
 
 const [ana, bruno, carla] = primeira.adicionados;
 const nasLinhas = await banco.alunosturmas.findMany({ where: { ClassID: turma.id } });
-confere('importar: no banco, SenhaHash NULL em todos', nasLinhas.length === 3 && nasLinhas.every((a) => a.SenhaHash === null));
+confere(
+  'importar: no banco, só o SHA-256 do código, o professor responsável, a data da matrícula e PrimeiroAcesso NULL',
+  nasLinhas.length === 3 &&
+    nasLinhas.every((linha) => {
+      const doResultado = primeira.adicionados.find((a) => a.id === linha.AlunoID);
+      return linha.TokenHash === sha256(doResultado.codigo) && linha.ProfessorID === 'u-2' && linha.DataMatricula !== null && linha.PrimeiroAcesso === null;
+    }),
+);
+confere('importar: códigos diferentes para cada aluno', new Set(primeira.adicionados.map((a) => a.codigo)).size === 3);
 
 // Já na turma: a comparação ignora maiúscula e acento, e devolve o nome
 // como está gravado.
@@ -148,6 +159,12 @@ confere(
   r.status === 200 && JSON.stringify(r.corpo.jaEstavam) === JSON.stringify(['Ana Pires', 'Bruno Sato']),
 );
 confere('importar de novo: só o nome novo é adicionado', r.corpo.adicionados.length === 1 && r.corpo.adicionados[0].nome === 'Débora Lima');
+const debora = r.corpo.adicionados[0];
+const depoisDeReimportar = await banco.alunosturmas.findMany({ where: { ClassID: turma.id, AlunoID: { in: [ana.id, bruno.id] } } });
+confere(
+  'importar de novo: a matrícula e o código de quem já estava ficam iguais',
+  depoisDeReimportar.length === 2 && depoisDeReimportar.every((linha) => linha.TokenHash === sha256(primeira.adicionados.find((a) => a.id === linha.AlunoID).codigo)),
+);
 
 r = await importar('Ana Pires');
 confere('importar: nomes que não é lista 400', ehErro(r, 400, 'DADOS_INVALIDOS'));
@@ -167,7 +184,7 @@ confere(
   r.status === 200 &&
     JSON.stringify(r.corpo.map((a) => a.nome)) === JSON.stringify(['Ana Pires', 'Bruno Sato', 'Carla Nunes', 'Débora Lima']),
 );
-confere('listar: a senha nunca sai', r.corpo.every((a) => !('senha' in a) && !('senhaHash' in a) && !('SenhaHash' in a)));
+confere('listar: o código e a senha nunca saem', r.corpo.every((a) => !('codigo' in a) && !('tokenHash' in a) && !('TokenHash' in a) && !('senha' in a) && !('SenhaHash' in a)));
 
 r = await chamar('GET', '/turmas/turma-1/alunos', null, prof);
 const anaDoSeed = r.corpo.find((a) => a.id === 'al-43-t1');
@@ -176,8 +193,8 @@ confere(
   anaDoSeed.totalSessoes > 0 && Number.isInteger(anaDoSeed.wpmMedio) && !Number.isNaN(Date.parse(anaDoSeed.ultimaAtividade)),
 );
 const davi = r.corpo.find((a) => a.id === 'al-45');
-confere('listar turma-1: Davi Moreira sem senha, com a provisória do seed', davi?.senhaDefinida === false && typeof davi.provisoriaAte === 'string');
-confere('listar: provisoriaAte null para quem tem senha', anaDoSeed.provisoriaAte === null);
+confere('listar turma-1: Davi Moreira "Aguardando primeiro acesso", com código', davi?.aguardandoPrimeiroAcesso === true && davi.temCodigo === true);
+confere('listar turma-1: a Ana do seed já entrou', anaDoSeed.aguardandoPrimeiroAcesso === false);
 
 // ============================================================================
 // GET .../desempenho
@@ -199,114 +216,47 @@ confere(
 );
 
 // ============================================================================
-// Senha provisória — com login de verdade
+// Código de acesso — com login de verdade
 // ============================================================================
 
-const loginDoBruno = (senha) => chamar('POST', '/auth/login', { codigo: turma.codigo, nome: 'Bruno Sato', senha });
-const criarSenha = (novaSenha, token) => chamar('POST', '/aluno/senha', { novaSenha }, token);
+const entrarComCodigo = (codigo) => chamar('POST', '/auth/aluno', { codigo });
 const linhaDe = async (alvo) => (await chamar('GET', `/turmas/${turma.id}/alunos`, null, prof)).corpo.find((a) => a.id === alvo.id);
+const emitir = (alvo) => chamar('POST', `/turmas/${turma.id}/alunos/${alvo.id}/codigo`, null, prof);
 
-r = await loginDoBruno('qualquer123');
-confere('provisória: sem senha própria, uma senha qualquer NÃO entra', ehErro(r, 401, 'CREDENCIAIS'));
-r = await loginDoBruno(bruno.senhaProvisoria);
-confere('provisória: entra com ela, com precisaTrocarSenha', r.status === 200 && r.corpo.usuario.precisaTrocarSenha === true);
-const tokenDoBruno = r.corpo.token;
-r = await loginDoBruno(bruno.senhaProvisoria);
-confere('provisória: uso único, o segundo login com ela é 401', ehErro(r, 401, 'CREDENCIAIS'));
-confere('provisória: depois do uso, a lista mostra provisoriaAte null', (await linhaDe(bruno)).provisoriaAte === null);
-r = await chamar('GET', '/auth/eu', null, tokenDoBruno);
-confere('provisória: /auth/eu repete precisaTrocarSenha', r.status === 200 && r.corpo.precisaTrocarSenha === true);
+r = await entrarComCodigo(bruno.codigo);
+confere('código: o Bruno entra com o código da importação', r.status === 200 && r.corpo.usuario.id === bruno.id && r.corpo.usuario.turmas[0].id === turma.id);
+confere('código: depois de entrar, a lista tira o "Aguardando"', (await linhaDe(bruno)).aguardandoPrimeiroAcesso === false);
 
-// Enquanto não cria a senha, o token só abre /auth/eu, /auth/logout e POST /aluno/senha.
-for (const [metodo, rota, corpo] of [
-  ['GET', '/aluno/salas'],
-  ['GET', '/aluno/historico'],
-  ['GET', '/aluno/resumo'],
-  ['GET', `/turmas/${turma.id}/meu-desempenho`],
-  ['GET', `/turmas/${turma.id}/ranking`],
-  ['POST', '/sessoes', {}],
-]) {
-  r = await chamar(metodo, rota, corpo, tokenDoBruno);
-  confere(`sem senha criada: ${metodo} ${rota} 403 TROCAR_SENHA`, ehErro(r, 403, 'TROCAR_SENHA'));
-}
-r = await chamar('POST', '/auth/logout', null, tokenDoBruno);
-confere('sem senha criada: /auth/logout passa (204)', r.status === 204);
-
-r = await chamar('POST', '/aluno/senha', { novaSenha: 'bruno123' });
-confere('/aluno/senha: sem token 401', ehErro(r, 401, 'TOKEN_INVALIDO'));
-r = await criarSenha('bruno123', prof);
-confere('/aluno/senha: token de conta 403 TIPO_INVALIDO', ehErro(r, 403, 'TIPO_INVALIDO'));
-r = await criarSenha('ab', tokenDoBruno);
-confere('/aluno/senha: curta demais 400 DADOS_INVALIDOS', ehErro(r, 400, 'DADOS_INVALIDOS'));
-r = await criarSenha('brunosato', tokenDoBruno);
-confere('/aluno/senha: sem número 400 DADOS_INVALIDOS', ehErro(r, 400, 'DADOS_INVALIDOS'));
-r = await criarSenha('2026x', tokenDoBruno);
-confere('/aluno/senha: 5 caracteres (mínimo 6) 400 DADOS_INVALIDOS', ehErro(r, 400, 'DADOS_INVALIDOS'));
-r = await criarSenha(' bruno123 ', tokenDoBruno);
-confere('/aluno/senha: 204 sem corpo', ehVazio204(r));
-r = await criarSenha('outra456', tokenDoBruno);
-confere('/aluno/senha: de novo 409 SENHA_JA_CRIADA', ehErro(r, 409, 'SENHA_JA_CRIADA'));
-r = await chamar('GET', '/aluno/salas', null, tokenDoBruno);
-confere('depois de criar a senha, o MESMO token abre /aluno/salas', r.status === 200);
-r = await loginDoBruno('bruno123');
-confere('/aluno/senha: a senha criada entra, sem precisaTrocarSenha', r.status === 200 && !('precisaTrocarSenha' in r.corpo.usuario));
-r = await chamar('GET', '/auth/eu', null, r.corpo.token);
-confere('/aluno/senha: /auth/eu sem precisaTrocarSenha', r.status === 200 && !('precisaTrocarSenha' in r.corpo));
-confere('/aluno/senha: lista mostra senhaDefinida true', (await linhaDe(bruno)).senhaDefinida === true);
-
-// O professor gera outra: a senha do Bruno deixa de valer.
-r = await chamar('POST', `/turmas/${turma.id}/alunos/${bruno.id}/senha-provisoria`, null, prof);
-const primeiraGerada = r.corpo;
-confere(
-  'gerar: 200 com a senha em texto e a validade',
-  r.status === 200 && /^[a-z2-9]{6}$/.test(primeiraGerada.senhaProvisoria) && !Number.isNaN(Date.parse(primeiraGerada.expiraEm)),
-);
+// Uma sessão do Bruno, gravada direto no banco: o histórico que a troca de código tem de preservar.
+await banco.sessionsprof.create({
+  data: { ID: randomUUID(), AlunoID: bruno.id, ExerciseID: 'ex-prof-1', ClassID: turma.id, WPM: 30, Precisao: 90, Concluida: true },
+});
+r = await emitir(bruno);
+const novoDoBruno = r.corpo.codigo;
+confere('trocar: 200 com o código novo em texto', r.status === 200 && /^[A-Z2-9]{8}$/.test(novoDoBruno) && novoDoBruno !== bruno.codigo);
+confere('trocar: o código anterior deixa de entrar', ehErro(await entrarComCodigo(bruno.codigo), 401, 'CREDENCIAIS'));
+r = await entrarComCodigo(novoDoBruno);
+confere('trocar: o novo entra na MESMA matrícula', r.status === 200 && r.corpo.usuario.id === bruno.id);
 const linhaDoBruno = await linhaDe(bruno);
-confere(
-  'gerar: lista mostra sem senha e provisoriaAte = expiraEm',
-  linhaDoBruno.senhaDefinida === false && linhaDoBruno.provisoriaAte === primeiraGerada.expiraEm,
-);
-const noBanco = await banco.alunosturmas.findUnique({ where: { AlunoID: bruno.id } });
-confere(
-  'gerar: no banco só o hash, nunca o texto',
-  noBanco.SenhaProvisoriaHash.startsWith('$2') && noBanco.SenhaProvisoriaHash !== primeiraGerada.senhaProvisoria,
-);
-r = await loginDoBruno('bruno123');
-confere('gerar: a senha antiga não vale mais', ehErro(r, 401, 'CREDENCIAIS'));
-r = await chamar('POST', `/turmas/${turma.id}/alunos/${bruno.id}/senha-provisoria`, null, prof);
-const segundaGerada = r.corpo;
-r = await loginDoBruno(primeiraGerada.senhaProvisoria);
-confere('gerar de novo: a provisória anterior deixa de valer', ehErro(r, 401, 'CREDENCIAIS'));
-r = await loginDoBruno(segundaGerada.senhaProvisoria);
-confere('gerar de novo: a nova entra', r.status === 200 && r.corpo.usuario.precisaTrocarSenha === true);
+confere('trocar: o histórico e o estado ficam', linhaDoBruno.totalSessoes === 1 && linhaDoBruno.aguardandoPrimeiroAcesso === false);
+confere('trocar: no banco só o hash do novo', (await banco.alunosturmas.findFirst({ where: { AlunoID: bruno.id } })).TokenHash === sha256(novoDoBruno));
 
-// Validade: a provisória vencida não entra (a da Ana deste teste, vencida no banco).
-await banco.alunosturmas.update({ where: { AlunoID: ana.id }, data: { SenhaProvisoriaExpira: new Date(Date.now() - 1000) } });
-r = await chamar('POST', '/auth/login', { codigo: turma.codigo, nome: 'Ana Pires', senha: ana.senhaProvisoria });
-confere('validade: provisória vencida 401', ehErro(r, 401, 'CREDENCIAIS'));
-confere('validade: lista mostra provisoriaAte null', (await linhaDe(ana)).provisoriaAte === null);
-// Sem hash nenhum (nem senha, nem provisória): nenhuma senha entra.
-await banco.alunosturmas.update({ where: { AlunoID: ana.id }, data: { SenhaProvisoriaHash: null, SenhaProvisoriaExpira: null } });
-r = await chamar('POST', '/auth/login', { codigo: turma.codigo, nome: 'Ana Pires', senha: 'qualquer123' });
-confere('sem hash: senha qualquer 401', ehErro(r, 401, 'CREDENCIAIS'));
+// Aluno de antes do código de acesso (TokenHash NULL): o professor emite o primeiro.
+await banco.alunosturmas.update({ where: { ClassID_AlunoID: { ClassID: turma.id, AlunoID: debora.id } }, data: { TokenHash: null } });
+confere('primeiro código: a lista mostra temCodigo false', (await linhaDe(debora)).temCodigo === false);
+r = await emitir(debora);
+confere('primeiro código: 200', r.status === 200 && /^[A-Z2-9]{8}$/.test(r.corpo.codigo));
+confere('primeiro código: a lista mostra temCodigo true', (await linhaDe(debora)).temCodigo === true);
+confere('primeiro código: entra na matrícula dela', (await entrarComCodigo(r.corpo.codigo)).corpo?.usuario?.id === debora.id);
 
-// Ana Pires tem uma matrícula por turma (al-43-t1 na turma-1, al-43 na
-// turma-2): a provisória da turma-2 não mexe na da turma-1. No fim, a
-// senha da turma-2 volta a ser a do seed, para as outras suítes.
-const loginDaAna = (codigo, senha) => chamar('POST', '/auth/login', { codigo, nome: 'Ana Pires', senha });
-async function trocarSenhaDaAnaNaTurma2(nova) {
-  const gerada = (await chamar('POST', '/turmas/turma-2/alunos/al-43/senha-provisoria', null, prof)).corpo;
-  const login = await loginDaAna('R8VD3K', gerada.senhaProvisoria);
-  return criarSenha(nova, login.corpo.token);
-}
-r = await trocarSenhaDaAnaNaTurma2('outra2026');
-confere('Ana: na turma-2, provisória e senha nova', ehVazio204(r));
-r = await loginDaAna('K7M2QX', 'aluno2026');
-confere('Ana: na turma-1 a senha de antes continua valendo', r.status === 200 && !('precisaTrocarSenha' in r.corpo.usuario));
-r = await loginDaAna('K7M2QX', 'outra2026');
-confere('Ana: a senha da turma-2 não abre a turma-1', ehErro(r, 401, 'CREDENCIAIS'));
-r = await trocarSenhaDaAnaNaTurma2('aluno2026');
-confere('Ana: a turma-2 volta à senha do seed', ehVazio204(r) && (await loginDaAna('R8VD3K', 'aluno2026')).status === 200);
+// Ana Pires tem uma matrícula por turma: cada uma com o seu código, e trocar
+// o desta turma não mexe no da turma-1 (o código do seed continua).
+r = await entrarComCodigo('TECANA23');
+confere('Ana: o código da turma-1 abre a matrícula da turma-1', r.status === 200 && r.corpo.usuario.id === 'al-43-t1' && r.corpo.usuario.turmas[0].id === 'turma-1');
+r = await entrarComCodigo(ana.codigo);
+confere('Ana: o código desta turma abre a matrícula desta turma', r.status === 200 && r.corpo.usuario.id === ana.id && r.corpo.usuario.turmas[0].id === turma.id);
+await emitir(ana);
+confere('Ana: trocar o desta turma não mexe no da turma-1', (await entrarComCodigo('TECANA23')).status === 200);
 
 // ============================================================================
 // DELETE .../alunos/:alunoId — e o CASCADE nas sessões
@@ -323,14 +273,17 @@ confere('remover: 204 sem corpo', ehVazio204(r));
 r = await chamar('GET', `/turmas/${turma.id}/alunos`, null, prof);
 confere('remover: some da lista', !r.corpo.some((a) => a.id === carla.id));
 confere('remover: as sessões dela foram junto (CASCADE)', (await banco.sessionsprof.count({ where: { AlunoID: carla.id } })) === 0);
-r = await chamar('POST', '/auth/login', { codigo: turma.codigo, nome: 'Carla Nunes', senha: 'carla123' });
-confere('remover: o login dela não entra mais', ehErro(r, 401, 'CREDENCIAIS'));
+confere('remover: o código dela não entra mais', ehErro(await entrarComCodigo(carla.codigo), 401, 'CREDENCIAIS'));
+confere('remover: sem matrícula, o ID dela sai de alunos', (await banco.alunos.count({ where: { ID: carla.id } })) === 0);
 r = await chamar('DELETE', `/turmas/${turma.id}/alunos/${carla.id}`, null, prof);
 confere('remover: de novo 404', ehErro(r, 404, 'NAO_ENCONTRADO'));
 
-// Importada de novo, volta como linha nova, sem senha nem histórico.
+// Importada de novo, volta como matrícula nova, com outro código e sem histórico.
 r = await importar(['Carla Nunes']);
-confere('remover: importar de novo cria linha nova', r.corpo.adicionados.length === 1 && r.corpo.adicionados[0].id !== carla.id);
+confere(
+  'remover: importar de novo cria matrícula nova, com outro código',
+  r.corpo.adicionados.length === 1 && r.corpo.adicionados[0].id !== carla.id && r.corpo.adicionados[0].codigo !== carla.codigo,
+);
 
 // ============================================================================
 // 404: turma de outro professor (turma-5 é de u-1) e aluno de outra turma
@@ -340,7 +293,7 @@ const ROTAS_DA_TURMA_5 = [
   ['GET', '/turmas/turma-5/alunos'],
   ['POST', '/turmas/turma-5/alunos/importar', { nomes: ['Intruso'] }],
   ['DELETE', '/turmas/turma-5/alunos/al-43-t5'],
-  ['POST', '/turmas/turma-5/alunos/al-43-t5/senha-provisoria'],
+  ['POST', '/turmas/turma-5/alunos/al-43-t5/codigo'],
   ['GET', '/turmas/turma-5/alunos/al-43-t5/desempenho'],
   ['GET', '/turmas/nao-existe/alunos'],
 ];
@@ -350,13 +303,16 @@ for (const [metodo, rota, corpo] of ROTAS_DA_TURMA_5) {
 }
 
 // al-44 é da turma-1, da MESMA conta: mesmo assim, fora da turma da URL é 404.
-for (const [metodo, sufixo] of [['DELETE', ''], ['POST', '/senha-provisoria'], ['GET', '/desempenho']]) {
+for (const [metodo, sufixo] of [['DELETE', ''], ['POST', '/codigo'], ['GET', '/desempenho']]) {
   r = await chamar(metodo, `/turmas/${turma.id}/alunos/al-44${sufixo}`, null, prof);
   confere(`${metodo} aluno de outra turma da mesma conta${sufixo}: 404`, ehErro(r, 404, 'NAO_ENCONTRADO'));
 }
 
 const intactos = await banco.alunosturmas.findMany({ where: { AlunoID: { in: ['al-44', 'al-43-t5'] } } });
-confere('os 404 não mexeram em ninguém (al-44 e al-43-t5 com senha)', intactos.length === 2 && intactos.every((a) => a.SenhaHash !== null));
+confere(
+  'os 404 não mexeram em ninguém (al-44 e al-43-t5 com o código do seed)',
+  intactos.length === 2 && intactos.find((a) => a.AlunoID === 'al-44').TokenHash === sha256('TECCAF23') && intactos.find((a) => a.AlunoID === 'al-43-t5').TokenHash === sha256('TECANA25'),
+);
 confere('nada foi importado na turma-5', (await banco.alunosturmas.count({ where: { ClassID: 'turma-5', Nome: 'Intruso' } })) === 0);
 
 // Dois importar simultâneos com o mesmo nome novo: um grava, o outro cai em
@@ -368,7 +324,7 @@ confere(
   corrida1.corpo.adicionados.length + corrida2.corpo.adicionados.length === 1 &&
     corrida1.corpo.jaEstavam.length + corrida2.corpo.jaEstavam.length === 1,
 );
-confere('importar: nenhum ID sem matrícula', (await banco.alunos.count({ where: { alunosturmas: { is: null } } })) === 0);
+confere('importar: nenhum ID sem matrícula', (await banco.alunos.count({ where: { alunosturmas: { none: {} } } })) === 0);
 
 // ============================================================================
 // Foto de perfil: PUT/GET/DELETE /aluno/foto e /conta/foto (só a própria) e

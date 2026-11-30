@@ -1,9 +1,9 @@
 // A regra do grupo "Alunos (professor)" do CONTRATO-API.md: o professor
 // administrando a lista de UMA turma dele.
 //   GET    /turmas/:turmaId/alunos                         a lista, com agregados
-//   POST   /turmas/:turmaId/alunos/importar                OBSOLETA (o aluno entra sozinho)
-//   DELETE /turmas/:turmaId/alunos/:alunoId                remove (e leva as sessões)
-//   POST   /turmas/:turmaId/alunos/:alunoId/senha-provisoria  senha nova de uso único
+//   POST   /turmas/:turmaId/alunos/importar                matricula os nomes do CSV, cada um com o seu código
+//   DELETE /turmas/:turmaId/alunos/:alunoId                remove a matrícula (e leva as sessões)
+//   POST   /turmas/:turmaId/alunos/:alunoId/codigo         emite (ou troca) o código de acesso
 //   GET    /turmas/:turmaId/alunos/:alunoId/desempenho     agregados e sessões
 //
 // A turma tem de ser da conta do token (senão 404). O :alunoId é o
@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { professorDoToken, recusarProfessorIdNoCorpo } from '../autenticacao/professor-do-token.js';
-import { gerarSenhaProvisoria, provisoriaValida } from '../autenticacao/senha-do-aluno.js';
+import { gerarCodigoDeAcesso } from '../autenticacao/codigo-de-acesso.js';
 import type { Identidade } from '../autenticacao/token.js';
 import { BancoService } from '../banco/banco.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -31,15 +31,16 @@ export interface CorpoDaImportacao {
   professorId?: unknown;
 }
 
-// Um aluno na forma do tipo Aluno do front (js/nucleo/tipos.ts). A senha
-// nunca sai: só senhaDefinida e até quando vale a provisória (null sem
-// provisória válida).
+// Um aluno na forma do tipo Aluno do front (js/nucleo/tipos.ts). O código
+// nunca sai daqui: só se a matrícula já tem um (temCodigo).
 export interface Aluno {
   id: string;
   nome: string;
+  /** A data da matrícula (DataMatricula), só o dia. */
   entrouEm: string;
-  senhaDefinida: boolean;
-  provisoriaAte: string | null;
+  /** Ainda não entrou com o código: "Aguardando primeiro acesso". */
+  aguardandoPrimeiroAcesso: boolean;
+  temCodigo: boolean;
   totalSessoes: number;
   wpmMedio: number | null;
   precisaoMedia: number | null;
@@ -48,14 +49,13 @@ export interface Aluno {
   temFoto: boolean;
 }
 
-// A senha provisória sai em texto UMA vez, na resposta de quem a gerou.
-export interface SenhaProvisoriaGerada {
-  senhaProvisoria: string;
-  expiraEm: string;
+// O código de acesso sai em texto UMA vez, na resposta de quem o emitiu.
+export interface CodigoEmitido {
+  codigo: string;
 }
 
 export interface ResultadoImportacao {
-  adicionados: (Aluno & SenhaProvisoriaGerada)[];
+  adicionados: (Aluno & CodigoEmitido)[];
   jaEstavam: string[];
   falhas: { nome: string; motivo: string }[];
 }
@@ -173,37 +173,41 @@ export class AlunosService {
         resultado.jaEstavam.push(gravado);
         continue;
       }
-      await this.adicionar(turmaId, nome, resultado);
+      await this.adicionar(turmaId, professorId, nome, resultado);
     }
     return resultado;
   }
 
-  // DELETE /turmas/:turmaId/alunos/:alunoId. Apaga o ID em alunos, e o
-  // MySQL apaga em cascata a matrícula (alunosturmas) e as sessões dela. Ele deixa de conseguir entrar na hora: o login não acha mais
-  // o nome. Se for importado de novo, volta como linha nova, sem senha nem
+  // DELETE /turmas/:turmaId/alunos/:alunoId. Apaga a matrícula, e o MySQL
+  // apaga em cascata as sessões dela; o código deixa de entrar na hora. O ID
+  // em alunos só sai se não sobrou matrícula dele em outra turma. Se for
+  // importado de novo, volta como matrícula nova, com outro código e sem
   // histórico.
   async remover(identidade: Identidade, turmaId: string, alunoId: string): Promise<void> {
     const professorId = professorDoToken(identidade);
     await turmaDaConta(this.banco, professorId, turmaId);
     await this.alunoDaTurma(turmaId, alunoId);
-    await this.banco.alunos.delete({ where: { ID: alunoId } });
+    await this.banco.$transaction([
+      this.banco.alunosturmas.delete({ where: { ClassID_AlunoID: { ClassID: turmaId, AlunoID: alunoId } } }),
+      this.banco.alunos.deleteMany({ where: { ID: alunoId, alunosturmas: { none: {} } } }),
+    ]);
   }
 
-  // POST /turmas/:turmaId/alunos/:alunoId/senha-provisoria. O aluno não tem
-  // e-mail, então não existe "esqueci a senha" automático: é assim que o
-  // professor o desbloqueia. Apaga a senha dele (a antiga deixa de entrar),
-  // grava uma provisória nova (a anterior, se havia, deixa de valer) e a
-  // devolve em texto, uma vez só. O histórico fica.
-  async gerarSenhaProvisoria(identidade: Identidade, turmaId: string, alunoId: string): Promise<SenhaProvisoriaGerada> {
+  // POST /turmas/:turmaId/alunos/:alunoId/codigo. Emite o código da
+  // matrícula: o primeiro (aluno de antes do código de acesso) ou um novo
+  // no lugar do anterior, que deixa de valer na hora. A matrícula, o estado
+  // e o histórico ficam.
+  async emitirCodigo(identidade: Identidade, turmaId: string, alunoId: string): Promise<CodigoEmitido> {
     const professorId = professorDoToken(identidade);
     await turmaDaConta(this.banco, professorId, turmaId);
     await this.alunoDaTurma(turmaId, alunoId);
-    const provisoria = await gerarSenhaProvisoria();
+    // shortcut: colisão de hash (1 em ~10^12 por código) responde 500; com milhões de matrículas, sortear de novo.
+    const { codigo, hash } = gerarCodigoDeAcesso();
     await this.banco.alunosturmas.update({
-      where: { AlunoID: alunoId },
-      data: { SenhaHash: null, SenhaProvisoriaHash: provisoria.hash, SenhaProvisoriaExpira: provisoria.expira },
+      where: { ClassID_AlunoID: { ClassID: turmaId, AlunoID: alunoId } },
+      data: { TokenHash: hash },
     });
-    return { senhaProvisoria: provisoria.senha, expiraEm: provisoria.expira.toISOString() };
+    return { codigo };
   }
 
   // GET /turmas/:turmaId/alunos/:alunoId/desempenho. Os agregados saem da
@@ -246,36 +250,28 @@ export class AlunosService {
     return new Map(alunos.map((aluno) => [chaveDoNome(aluno.Nome), aluno.Nome]));
   }
 
-  // Grava uma linha nova, sem senha e com uma provisória, que vai em texto
-  // na resposta para o professor imprimir. Quem decide de verdade se o nome já existe é o UNIQUE
-  // (ClassID, Nome) do banco: se a chave daqui e a collation discordarem
-  // num caso raro, ou outra importação gravar o mesmo nome ao mesmo tempo,
-  // o INSERT recusa (P2002) e o nome vai para jaEstavam, como deveria.
-  private async adicionar(turmaId: string, nome: string, resultado: ResultadoImportacao): Promise<void> {
+  // Grava uma matrícula nova, "Aguardando primeiro acesso", com o código
+  // dela, que vai em texto na resposta para o professor copiar ou imprimir.
+  // O ProfessorID é o do token, já conferido como responsável (turmaDaConta);
+  // a FK (ClassID, ProfessorID) confere de novo. Quem decide de verdade se o
+  // nome já existe é o UNIQUE (ClassID, Nome) do banco: se a chave daqui e a
+  // collation discordarem num caso raro, ou outra importação gravar o mesmo
+  // nome ao mesmo tempo, o INSERT recusa (P2002) e o nome vai para
+  // jaEstavam, como deveria.
+  private async adicionar(turmaId: string, professorId: string, nome: string, resultado: ResultadoImportacao): Promise<void> {
     try {
       // O ID e a matrícula nascem juntos: se o nome colidir, a transação
-      // desfaz o ID e não sobra aluno sem matrícula.
-      // bcrypt fora da transação: não segura a conexão durante o hash.
-      const provisoria = await gerarSenhaProvisoria();
+      // desfaz o ID e não sobra aluno sem matrícula. O ID é sempre novo: o
+      // CSV só traz o nome, e nome não prova que é a pessoa de outra turma.
+      const { codigo, hash } = gerarCodigoDeAcesso();
       const novo = await this.banco.$transaction(async (tx) => {
         const id = randomUUID();
         await tx.alunos.create({ data: { ID: id } });
         return tx.alunosturmas.create({
-          data: {
-            ClassID: turmaId,
-            AlunoID: id,
-            Nome: nome,
-            SenhaHash: null,
-            SenhaProvisoriaHash: provisoria.hash,
-            SenhaProvisoriaExpira: provisoria.expira,
-          },
+          data: { ClassID: turmaId, AlunoID: id, ProfessorID: professorId, Nome: nome, TokenHash: hash },
         });
       });
-      resultado.adicionados.push({
-        ...alunoNaForma(novo, SEM_SESSOES),
-        senhaProvisoria: provisoria.senha,
-        expiraEm: provisoria.expira.toISOString(),
-      });
+      resultado.adicionados.push({ ...alunoNaForma(novo, SEM_SESSOES), codigo });
     } catch (erro) {
       if (!(erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === 'P2002')) {
         throw erro;
@@ -322,10 +318,9 @@ export class AlunosService {
 type LinhaDeAluno = {
   AlunoID: string;
   Nome: string;
-  SenhaHash: string | null;
-  SenhaProvisoriaHash: string | null;
-  SenhaProvisoriaExpira: Date | null;
-  Data_Cadastro: Date | null;
+  TokenHash: string | null;
+  DataMatricula: Date | null;
+  PrimeiroAcesso: Date | null;
 };
 
 function alunoNaForma(aluno: LinhaDeAluno, agregados: Agregados, temFoto = false): Aluno {
@@ -333,26 +328,22 @@ function alunoNaForma(aluno: LinhaDeAluno, agregados: Agregados, temFoto = false
     id: aluno.AlunoID,
     nome: aluno.Nome,
     // Só a data ("2026-02-01"), como o contrato pede.
-    entrouEm: aluno.Data_Cadastro ? diaDe(aluno.Data_Cadastro) : '',
-    senhaDefinida: aluno.SenhaHash !== null,
-    provisoriaAte:
-      aluno.SenhaHash === null && provisoriaValida(aluno.SenhaProvisoriaHash, aluno.SenhaProvisoriaExpira)
-        ? (aluno.SenhaProvisoriaExpira as Date).toISOString()
-        : null,
+    entrouEm: aluno.DataMatricula ? diaDe(aluno.DataMatricula) : '',
+    aguardandoPrimeiroAcesso: aluno.PrimeiroAcesso === null,
+    temCodigo: aluno.TokenHash !== null,
     ...agregados,
     temFoto,
   };
 }
 
 // Pontas aparadas e espaço repetido do meio reduzido a um: a forma em que
-// o nome é gravado, e a que o login procura.
+// o nome é gravado.
 function normalizarNome(valor: string): string {
   return valor.trim().replace(/\s+/g, ' ');
 }
 
 // Como o banco COMPARA o nome (collation utf8mb4_unicode_ci): sem
-// diferença de maiúscula nem de acento. "ana pires" acha "Ána Pires" —
-// a mesma regra do login. É a do mock (chaveDoNome em js/nucleo/mocks.ts).
+// diferença de maiúscula nem de acento. "ana pires" acha "Ána Pires". É a do mock (chaveDoNome em js/nucleo/mocks.ts).
 function chaveDoNome(nome: string): string {
   return nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
