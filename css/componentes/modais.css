@@ -43,6 +43,29 @@
   transform: scale(var(--escala-modal, 0.96));
   transition: transform var(--t-rapido, 160ms) var(--curva-saida, ease-in);
 }
+/* Modal de conteúdo que cresce (a importação por CSV, ModalReact
+   rolaPorDentro): cabe na janela, mesmo baixa, com o título e os botões
+   sempre à vista; só o corpo rola. As listas de dentro perdem a rolagem
+   própria, para não haver duas barras uma dentro da outra. */
+.modal.modal-rola-dentro {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--e-5, 24px));
+  max-height: calc(100dvh - 2 * var(--e-5, 24px));
+}
+.modal-rola-dentro .modal-corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Respiro para o anel de foco dos campos não ser cortado pela rolagem. */
+  margin-inline: -6px;
+  padding: 2px 6px 6px;
+}
+.modal-rola-dentro .modal-acoes { flex: none; margin-top: 20px; }
+.modal-rola-dentro .importacao-linhas,
+.modal-rola-dentro .importacao-codigos { max-height: none; overflow: visible; }
+
 .modal-overlay.aberto .modal {
   transform: none;
   transition-duration: var(--t-medio, 240ms);

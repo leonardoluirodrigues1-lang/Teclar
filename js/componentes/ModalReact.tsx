@@ -91,6 +91,9 @@ interface PropsModal {
    *  digitação, o Espaço/Enter que ainda vinha sendo teclado acionaria o
    *  botão sem a pessoa ver o modal. Tab leva aos botões. */
   focoNaCaixa?: boolean;
+  /** Conteúdo que pode crescer (a importação por CSV): o modal cabe na
+   *  janela, título e botões ficam à vista e só o corpo rola. */
+  rolaPorDentro?: boolean;
   children?: ReactNode;
 }
 
@@ -115,6 +118,7 @@ export const Modal = forwardRef<ModalHandle, PropsModal>(function Modal(
     aoAbrir,
     aoFechar,
     focoNaCaixa = false,
+    rolaPorDentro = false,
     children,
   },
   ref
@@ -240,7 +244,7 @@ export const Modal = forwardRef<ModalHandle, PropsModal>(function Modal(
       onClick={aoClicarOverlay}
     >
       <div
-        className="modal vidro"
+        className={rolaPorDentro ? 'modal vidro modal-rola-dentro' : 'modal vidro'}
         ref={caixa}
         role="dialog"
         aria-modal="true"

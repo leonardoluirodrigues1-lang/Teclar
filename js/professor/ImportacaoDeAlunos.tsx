@@ -326,7 +326,13 @@ export function ModalImportarAlunos({
       ];
 
   return (
-    <Modal eyebrow={turma.nome ?? 'Turma'} titulo={resultado ? 'Resultado da importação' : 'Importar alunos por CSV'} acoes={acoes} aoFechar={aoFechar}>
+    <Modal
+      eyebrow={turma.nome ?? 'Turma'}
+      titulo={resultado ? 'Resultado da importação' : 'Importar alunos por CSV'}
+      acoes={acoes}
+      rolaPorDentro
+      aoFechar={aoFechar}
+    >
       {resultado ? (
         <ResultadoDaImportacao nomeDaTurma={turma.nome ?? ''} resultado={resultado} recusadas={recusadasDa(lista.leitura)} toasts={toasts} />
       ) : (
@@ -521,6 +527,7 @@ export function ModalCriarTurma({
       eyebrow={etapa.tipo === 'formulario' ? 'Nova turma' : 'Turma criada'}
       titulo={etapa.tipo === 'formulario' ? 'Criar turma' : etapa.turma.nome ?? 'Turma'}
       acoes={acoes}
+      rolaPorDentro
       aoAbrir={() => campoNome.current?.focus()}
       aoFechar={aoFechar}
     >
