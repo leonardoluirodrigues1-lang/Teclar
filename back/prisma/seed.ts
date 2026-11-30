@@ -24,7 +24,8 @@
 //
 // O aluno segue o banco v10: é uma matrícula (alunosturmas) com nome e
 // histórico próprios, e entra só com o código de acesso dela (POST
-// /auth/aluno). O banco guarda o SHA-256 do código; os códigos da demo são
+// /auth/aluno). O banco guarda o SHA-256 do código e o código cifrado (o
+// professor o vê na aba Alunos); os códigos da demo são
 // sorteados a cada seed, como na importação, e impressos no fim (turma —
 // aluno — código). Todos já entraram, menos o Davi, que está "Aguardando
 // primeiro acesso".
@@ -395,6 +396,7 @@ async function inserirAlunos(tx: Transacao): Promise<CodigoDaDemo[]> {
       ProfessorID: responsavel.get(aluno.turma) as string,
       Nome: aluno.nome,
       TokenHash: codigos[i].hash,
+      TokenCifrado: codigos[i].cifrado,
       DataMatricula: meioDiaEmBrasilia(aluno.matricula),
       PrimeiroAcesso: aluno.entrou ? meioDiaEmBrasilia(aluno.matricula) : null,
     })),

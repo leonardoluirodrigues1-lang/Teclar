@@ -689,24 +689,27 @@ mesma conta, é 404 aqui: o :alunoId só vale dentro do :id.
 
 O professor cadastra os alunos importando a lista (CSV, no "Criar turma" ou
 na aba Alunos). Cada matrícula nova ganha um código de acesso individual,
-que só aparece na resposta de quem o emitiu. Perdeu o código, ou ele foi
-para a pessoa errada: o professor emite outro (emitirCodigo), e o anterior
-deixa de valer.`,
+que o professor responsável vê sempre na aba Alunos (o banco guarda o hash,
+usado no login, e o código cifrado). Ele foi para a pessoa errada: o
+professor emite outro (emitirCodigo), e o anterior deixa de valer.`,
     rotas: {
       'alunos.daTurma': {
         rota: 'GET /turmas/:id/alunos',
         resposta: `200 Aluno[] — os alunos da turma, na ordem alfabética do nome
   [{ "id": "al-9f3k2", "nome": "Ana Pires", "entrouEm": "2026-02-01",
-     "aguardandoPrimeiroAcesso": false, "temCodigo": true, "totalSessoes": 12, "wpmMedio": 39,
+     "aguardandoPrimeiroAcesso": false, "temCodigo": true, "codigo": "AB12CD34", "totalSessoes": 12, "wpmMedio": 39,
      "precisaoMedia": 91, "ultimaAtividade": "2026-10-03T12:00:00.000Z", "temFoto": false },
    { "id": "al-2m8qd", "nome": "Davi Moreira", "entrouEm": "2026-02-24",
-     "aguardandoPrimeiroAcesso": true, "temCodigo": true, "totalSessoes": 0,
+     "aguardandoPrimeiroAcesso": true, "temCodigo": true, "codigo": null, "totalSessoes": 0,
      "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null, "temFoto": false }]`,
         erros: `404 NAO_ENCONTRADO — turma inexistente ou de outra conta`,
         identidade: `O token: a turma tem de ser da conta.`,
         back: `alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula,
-  aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL.
-  Agregados prontos, null (nunca 0) para quem nunca treinou; o código nunca sai.`,
+  aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL,
+  codigo = TokenCifrado aberto com AES-256-GCM (chave TECLAR_CHAVE_CODIGOS), ou null
+  quando a matrícula não tem código ou foi emitida antes da cifra (só o hash: o
+  professor reemite). Agregados prontos, null (nunca 0) para quem nunca treinou.
+  Hash, cifrado e senha nunca saem.`,
       },
       'alunos.importar': {
         rota: 'POST /turmas/:id/alunos/importar',
@@ -729,9 +732,10 @@ deixa de valer.`,
   jaEstavam (já na turma, sem distinguir maiúscula e acento: a matrícula, o
   código e o histórico ficam como estão) ou vira matrícula nova: um ID em
   alunos e a linha em alunosturmas (DataMatricula do banco, ProfessorID,
-  PrimeiroAcesso NULL e TokenHash = SHA-256 de um código de 8 caracteres de
-  A-Z e 2-9, sem I, L, O, 0 e 1, sorteado no servidor), na mesma transação.
-  O código em texto vai só nesta resposta. Importação parcial é permitida, e a
+  PrimeiroAcesso NULL, TokenHash = SHA-256 de um código de 8 caracteres de
+  A-Z e 2-9, sem I, L, O, 0 e 1, sorteado no servidor, e TokenCifrado = o
+  mesmo código em AES-256-GCM), na mesma transação. O código em texto vai
+  nesta resposta e continua na lista (GET /turmas/:id/alunos). Importação parcial é permitida, e a
   rota pode ser chamada de novo com a lista completa sem duplicar ninguém.`,
         nota: `O CSV é lido na tela (nome_aluno;ano_turma;nome_turma; a coluna senha_aluno
   de modelos antigos é descartada na leitura). Aluno removido volta como
@@ -749,15 +753,16 @@ deixa de valer.`,
       'alunos.emitirCodigo': {
         rota: 'POST /turmas/:id/alunos/:alunoId/codigo',
         corpo: `Nenhum.`,
-        resposta: `200 CodigoEmitido — o código de acesso em texto, uma vez só
+        resposta: `200 CodigoEmitido — o código de acesso novo em texto (a lista também passa a mostrá-lo)
   { "codigo": "AB12CD34" }`,
         erros: `404 NAO_ENCONTRADO — turma de outra conta, ou o aluno não é desta turma`,
         identidade: `O token: a turma tem de ser da conta (senão 404). O
   :alunoId é o aluno-ALVO, como no DELETE.`,
-        back: `Sorteia um código novo e grava o SHA-256 em TokenHash: o anterior deixa de
-  valer na hora. A matrícula, PrimeiroAcesso e o histórico ficam.`,
+        back: `Sorteia um código novo e grava o SHA-256 em TokenHash e o cifrado em
+  TokenCifrado: o anterior deixa de valer na hora. O código nunca vai para log. A matrícula, PrimeiroAcesso e o histórico ficam.`,
         nota: `Emite o primeiro código dos alunos de antes do código de acesso (temCodigo
-  false) e troca o de quem perdeu o dele.`,
+  false) ou de antes da cifra (codigo null), e troca o código que foi para a
+  pessoa errada.`,
       },
       'alunos.desempenho': {
         rota: 'GET /turmas/:id/alunos/:alunoId/desempenho',

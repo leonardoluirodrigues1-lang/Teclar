@@ -1309,7 +1309,7 @@ A atribuição não tem id próprio: a remoção é pelo PAR turma + exercício,
 
 ## Alunos (professor)
 
-O professor administrando a lista de UMA turma dele. A turma tem de ser da conta do token (senão 404); o aluno-alvo vai na URL pelo id da linha da matrícula (alunosturmas.AlunoID), porque é sobre ELE que a ação é — não é a identidade de quem pede, que continua saindo do token. Aluno de outra turma, mesmo da mesma conta, é 404 aqui: o :alunoId só vale dentro do :id.  O professor cadastra os alunos importando a lista (CSV, no "Criar turma" ou na aba Alunos). Cada matrícula nova ganha um código de acesso individual, que só aparece na resposta de quem o emitiu. Perdeu o código, ou ele foi para a pessoa errada: o professor emite outro (emitirCodigo), e o anterior deixa de valer.
+O professor administrando a lista de UMA turma dele. A turma tem de ser da conta do token (senão 404); o aluno-alvo vai na URL pelo id da linha da matrícula (alunosturmas.AlunoID), porque é sobre ELE que a ação é — não é a identidade de quem pede, que continua saindo do token. Aluno de outra turma, mesmo da mesma conta, é 404 aqui: o :alunoId só vale dentro do :id.  O professor cadastra os alunos importando a lista (CSV, no "Criar turma" ou na aba Alunos). Cada matrícula nova ganha um código de acesso individual, que o professor responsável vê sempre na aba Alunos (o banco guarda o hash, usado no login, e o código cifrado). Ele foi para a pessoa errada: o professor emite outro (emitirCodigo), e o anterior deixa de valer.
 
 ### `GET /turmas/:id/alunos`
 
@@ -1323,10 +1323,10 @@ Chamada no front: `api.alunos.daTurma`
 
 ```json
 [{ "id": "al-9f3k2", "nome": "Ana Pires", "entrouEm": "2026-02-01",
-   "aguardandoPrimeiroAcesso": false, "temCodigo": true, "totalSessoes": 12, "wpmMedio": 39,
+   "aguardandoPrimeiroAcesso": false, "temCodigo": true, "codigo": "AB12CD34", "totalSessoes": 12, "wpmMedio": 39,
    "precisaoMedia": 91, "ultimaAtividade": "2026-10-03T12:00:00.000Z", "temFoto": false },
  { "id": "al-2m8qd", "nome": "Davi Moreira", "entrouEm": "2026-02-24",
-   "aguardandoPrimeiroAcesso": true, "temCodigo": true, "totalSessoes": 0,
+   "aguardandoPrimeiroAcesso": true, "temCodigo": true, "codigo": null, "totalSessoes": 0,
    "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null, "temFoto": false }]
 ```
 
@@ -1340,7 +1340,7 @@ O token: a turma tem de ser da conta.
 
 **Regras de negócio no back (a tela não calcula):**
 
-alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula, aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL. Agregados prontos, null (nunca 0) para quem nunca treinou; o código nunca sai.
+alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula, aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL, codigo = TokenCifrado aberto com AES-256-GCM (chave TECLAR_CHAVE_CODIGOS), ou null quando a matrícula não tem código ou foi emitida antes da cifra (só o hash: o professor reemite). Agregados prontos, null (nunca 0) para quem nunca treinou. Hash, cifrado e senha nunca saem.
 
 ### `POST /turmas/:id/alunos/importar`
 
@@ -1379,7 +1379,7 @@ O token: a turma tem de ser da conta, e o ProfessorID da matrícula é o do toke
 
 **Regras de negócio no back (a tela não calcula):**
 
-Cada nome é aparado, com espaços internos reduzidos a um, e cai em falhas (vazio, item que não é texto, fora de 2 a 150 caracteres, com caracteres de controle, ou "Nome repetido na lista."), em jaEstavam (já na turma, sem distinguir maiúscula e acento: a matrícula, o código e o histórico ficam como estão) ou vira matrícula nova: um ID em alunos e a linha em alunosturmas (DataMatricula do banco, ProfessorID, PrimeiroAcesso NULL e TokenHash = SHA-256 de um código de 8 caracteres de A-Z e 2-9, sem I, L, O, 0 e 1, sorteado no servidor), na mesma transação. O código em texto vai só nesta resposta. Importação parcial é permitida, e a rota pode ser chamada de novo com a lista completa sem duplicar ninguém.
+Cada nome é aparado, com espaços internos reduzidos a um, e cai em falhas (vazio, item que não é texto, fora de 2 a 150 caracteres, com caracteres de controle, ou "Nome repetido na lista."), em jaEstavam (já na turma, sem distinguir maiúscula e acento: a matrícula, o código e o histórico ficam como estão) ou vira matrícula nova: um ID em alunos e a linha em alunosturmas (DataMatricula do banco, ProfessorID, PrimeiroAcesso NULL, TokenHash = SHA-256 de um código de 8 caracteres de A-Z e 2-9, sem I, L, O, 0 e 1, sorteado no servidor, e TokenCifrado = o mesmo código em AES-256-GCM), na mesma transação. O código em texto vai nesta resposta e continua na lista (GET /turmas/:id/alunos). Importação parcial é permitida, e a rota pode ser chamada de novo com a lista completa sem duplicar ninguém.
 
 **Notas:**
 
@@ -1417,7 +1417,7 @@ Nenhum.
 
 **Resposta:**
 
-200 CodigoEmitido — o código de acesso em texto, uma vez só
+200 CodigoEmitido — o código de acesso novo em texto (a lista também passa a mostrá-lo)
 
 ```json
 { "codigo": "AB12CD34" }
@@ -1433,11 +1433,11 @@ O token: a turma tem de ser da conta (senão 404). O :alunoId é o aluno-ALVO, c
 
 **Regras de negócio no back (a tela não calcula):**
 
-Sorteia um código novo e grava o SHA-256 em TokenHash: o anterior deixa de valer na hora. A matrícula, PrimeiroAcesso e o histórico ficam.
+Sorteia um código novo e grava o SHA-256 em TokenHash e o cifrado em TokenCifrado: o anterior deixa de valer na hora. O código nunca vai para log. A matrícula, PrimeiroAcesso e o histórico ficam.
 
 **Notas:**
 
-Emite o primeiro código dos alunos de antes do código de acesso (temCodigo false) e troca o de quem perdeu o dele.
+Emite o primeiro código dos alunos de antes do código de acesso (temCodigo false) ou de antes da cifra (codigo null), e troca o código que foi para a pessoa errada.
 
 ### `GET /turmas/:id/alunos/:alunoId/desempenho`
 

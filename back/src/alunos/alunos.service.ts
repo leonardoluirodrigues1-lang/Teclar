@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { professorDoToken, recusarProfessorIdNoCorpo } from '../autenticacao/professor-do-token.js';
-import { gerarCodigoDeAcesso } from '../autenticacao/codigo-de-acesso.js';
+import { abrirCodigo, gerarCodigoDeAcesso } from '../autenticacao/codigo-de-acesso.js';
 import type { Identidade } from '../autenticacao/token.js';
 import { BancoService } from '../banco/banco.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -31,8 +31,9 @@ export interface CorpoDaImportacao {
   professorId?: unknown;
 }
 
-// Um aluno na forma do tipo Aluno do front (js/nucleo/tipos.ts). O código
-// nunca sai daqui: só se a matrícula já tem um (temCodigo).
+// Um aluno na forma do tipo Aluno do front (js/nucleo/tipos.ts). As rotas
+// daqui são só do professor responsável pela turma (turmaDaConta), e só
+// ele recebe o código em texto.
 export interface Aluno {
   id: string;
   nome: string;
@@ -41,6 +42,9 @@ export interface Aluno {
   /** Ainda não entrou com o código: "Aguardando primeiro acesso". */
   aguardandoPrimeiroAcesso: boolean;
   temCodigo: boolean;
+  /** O código em texto, aberto do TokenCifrado. null: sem código, ou emitido
+   *  antes da cifra (só o hash; o professor reemite). */
+  codigo: string | null;
   totalSessoes: number;
   wpmMedio: number | null;
   precisaoMedia: number | null;
@@ -49,13 +53,13 @@ export interface Aluno {
   temFoto: boolean;
 }
 
-// O código de acesso sai em texto UMA vez, na resposta de quem o emitiu.
+// O código de acesso em texto, na resposta de quem o emitiu.
 export interface CodigoEmitido {
   codigo: string;
 }
 
 export interface ResultadoImportacao {
-  adicionados: (Aluno & CodigoEmitido)[];
+  adicionados: Aluno[];
   jaEstavam: string[];
   falhas: { nome: string; motivo: string }[];
 }
@@ -202,10 +206,10 @@ export class AlunosService {
     await turmaDaConta(this.banco, professorId, turmaId);
     await this.alunoDaTurma(turmaId, alunoId);
     // shortcut: colisão de hash (1 em ~10^12 por código) responde 500; com milhões de matrículas, sortear de novo.
-    const { codigo, hash } = gerarCodigoDeAcesso();
+    const { codigo, hash, cifrado } = gerarCodigoDeAcesso();
     await this.banco.alunosturmas.update({
       where: { ClassID_AlunoID: { ClassID: turmaId, AlunoID: alunoId } },
-      data: { TokenHash: hash },
+      data: { TokenHash: hash, TokenCifrado: cifrado },
     });
     return { codigo };
   }
@@ -263,15 +267,15 @@ export class AlunosService {
       // O ID e a matrícula nascem juntos: se o nome colidir, a transação
       // desfaz o ID e não sobra aluno sem matrícula. O ID é sempre novo: o
       // CSV só traz o nome, e nome não prova que é a pessoa de outra turma.
-      const { codigo, hash } = gerarCodigoDeAcesso();
+      const { hash, cifrado } = gerarCodigoDeAcesso();
       const novo = await this.banco.$transaction(async (tx) => {
         const id = randomUUID();
         await tx.alunos.create({ data: { ID: id } });
         return tx.alunosturmas.create({
-          data: { ClassID: turmaId, AlunoID: id, ProfessorID: professorId, Nome: nome, TokenHash: hash },
+          data: { ClassID: turmaId, AlunoID: id, ProfessorID: professorId, Nome: nome, TokenHash: hash, TokenCifrado: cifrado },
         });
       });
-      resultado.adicionados.push({ ...alunoNaForma(novo, SEM_SESSOES), codigo });
+      resultado.adicionados.push(alunoNaForma(novo, SEM_SESSOES));
     } catch (erro) {
       if (!(erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === 'P2002')) {
         throw erro;
@@ -319,6 +323,7 @@ type LinhaDeAluno = {
   AlunoID: string;
   Nome: string;
   TokenHash: string | null;
+  TokenCifrado: string | null;
   DataMatricula: Date | null;
   PrimeiroAcesso: Date | null;
 };
@@ -331,6 +336,7 @@ function alunoNaForma(aluno: LinhaDeAluno, agregados: Agregados, temFoto = false
     entrouEm: aluno.DataMatricula ? diaDe(aluno.DataMatricula) : '',
     aguardandoPrimeiroAcesso: aluno.PrimeiroAcesso === null,
     temCodigo: aluno.TokenHash !== null,
+    codigo: abrirCodigo(aluno.TokenCifrado),
     ...agregados,
     temFoto,
   };

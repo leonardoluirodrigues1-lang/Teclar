@@ -186,7 +186,17 @@ confere(
   r.status === 200 &&
     JSON.stringify(r.corpo.map((a) => a.nome)) === JSON.stringify(['Ana Pires', 'Bruno Sato', 'Carla Nunes', 'Débora Lima']),
 );
-confere('listar: o código e a senha nunca saem', r.corpo.every((a) => !('codigo' in a) && !('tokenHash' in a) && !('TokenHash' in a) && !('senha' in a) && !('SenhaHash' in a)));
+confere(
+  'listar: o professor responsável vê o código de cada aluno, o mesmo da importação',
+  r.corpo.every((a) => a.codigo === [...primeira.adicionados, debora].find((x) => x.id === a.id).codigo),
+);
+confere('listar: hash, cifrado e senha nunca saem', r.corpo.every((a) => !('tokenHash' in a) && !('TokenHash' in a) && !('TokenCifrado' in a) && !('tokenCifrado' in a) && !('senha' in a) && !('SenhaHash' in a)));
+confere(
+  'listar: no banco o código só fica cifrado (nem em texto, nem igual entre linhas)',
+  (await banco.alunosturmas.findMany({ where: { ClassID: turma.id } })).every(
+    (linha) => typeof linha.TokenCifrado === 'string' && !linha.TokenCifrado.includes(primeira.adicionados.concat(debora).find((x) => x.id === linha.AlunoID).codigo),
+  ),
+);
 
 r = await chamar('GET', '/turmas/turma-1/alunos', null, prof);
 const anaDoSeed = r.corpo.find((a) => a.id === 'al-43-t1');
@@ -242,13 +252,20 @@ confere('trocar: o novo entra na MESMA matrícula', r.status === 200 && r.corpo.
 const linhaDoBruno = await linhaDe(bruno);
 confere('trocar: o histórico e o estado ficam', linhaDoBruno.totalSessoes === 1 && linhaDoBruno.aguardandoPrimeiroAcesso === false);
 confere('trocar: no banco só o hash do novo', (await banco.alunosturmas.findFirst({ where: { AlunoID: bruno.id } })).TokenHash === sha256(novoDoBruno));
+confere('trocar: a lista mostra o código novo', linhaDoBruno.codigo === novoDoBruno);
+
+// Matrícula emitida antes da cifra (só o hash): o código não volta, a lista manda null.
+await banco.alunosturmas.update({ where: { ClassID_AlunoID: { ClassID: turma.id, AlunoID: bruno.id } }, data: { TokenCifrado: null } });
+const semCifra = await linhaDe(bruno);
+confere('só hash: temCodigo true e codigo null', semCifra.temCodigo === true && semCifra.codigo === null);
+confere('só hash: o login continua valendo pelo hash', (await entrarComCodigo(novoDoBruno)).status === 200);
 
 // Aluno de antes do código de acesso (TokenHash NULL): o professor emite o primeiro.
-await banco.alunosturmas.update({ where: { ClassID_AlunoID: { ClassID: turma.id, AlunoID: debora.id } }, data: { TokenHash: null } });
-confere('primeiro código: a lista mostra temCodigo false', (await linhaDe(debora)).temCodigo === false);
+await banco.alunosturmas.update({ where: { ClassID_AlunoID: { ClassID: turma.id, AlunoID: debora.id } }, data: { TokenHash: null, TokenCifrado: null } });
+confere('primeiro código: a lista mostra temCodigo false e codigo null', (await linhaDe(debora)).temCodigo === false && (await linhaDe(debora)).codigo === null);
 r = await emitir(debora);
 confere('primeiro código: 200', r.status === 200 && /^[A-Z2-9]{8}$/.test(r.corpo.codigo));
-confere('primeiro código: a lista mostra temCodigo true', (await linhaDe(debora)).temCodigo === true);
+confere('primeiro código: a lista mostra temCodigo true e o código', (await linhaDe(debora)).temCodigo === true && (await linhaDe(debora)).codigo === r.corpo.codigo);
 confere('primeiro código: entra na matrícula dela', (await entrarComCodigo(r.corpo.codigo)).corpo?.usuario?.id === debora.id);
 
 // Ana Pires tem uma matrícula por turma: cada uma com o seu código, e trocar
