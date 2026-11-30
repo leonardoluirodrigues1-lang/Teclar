@@ -1275,8 +1275,8 @@ function exercicioVisivel(
 
 // A linha de Alunos como as rotas devolvem: o que a tabela guarda mais os
 // agregados das sessões dele, contados na hora. Média só das concluídas, e
-// null sem amostra — zero afirmaria "treinou e fez 0 PPM". O código não sai:
-// só o temCodigo.
+// null sem amostra — zero afirmaria "treinou e fez 0 PPM". O código sai em
+// texto: estas rotas são só do professor dono da turma.
 function linhaDoAluno(turmaId: string, aluno: AlunoMock): Aluno {
   const minhas = sessoesDoAlunoNaTurma(turmaId, aluno.id);
   const concluidas = minhas.filter((s) => s.concluida);
@@ -1286,6 +1286,7 @@ function linhaDoAluno(turmaId: string, aluno: AlunoMock): Aluno {
     entrouEm: aluno.entrouEm,
     aguardandoPrimeiroAcesso: !aluno.entrou,
     temCodigo: aluno.codigo !== null,
+    codigo: aluno.codigo,
     totalSessoes: minhas.length,
     wpmMedio: media(concluidas.map((s) => s.wpm)),
     precisaoMedia: media(concluidas.map((s) => s.precisao)),
@@ -1367,8 +1368,10 @@ function treinouNosUltimosDias(iso: string | null, dias: number): boolean {
 // contagem de exercícios.
 function linhaPorAluno(turmaId: string, aluno: AlunoMock, atribuidos: number): RelatorioAluno {
   const concluidas = sessoesDoAlunoNaTurma(turmaId, aluno.id).filter((s) => s.concluida);
+  // O relatório não leva o código de acesso: só a aba Alunos o mostra.
+  const { codigo: _codigo, ...linha } = linhaDoAluno(turmaId, aluno);
   return {
-    ...linhaDoAluno(turmaId, aluno),
+    ...linha,
     // Exercícios DISTINTOS concluídos: repetir o mesmo exercício não conta
     // duas vezes. Este é COUNT, não média — zero aqui é zero mesmo.
     exerciciosConcluidos: new Set(concluidas.map((s) => s.exerciseId)).size,

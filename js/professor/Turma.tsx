@@ -296,13 +296,29 @@ function Turma() {
     }
 
     const semCodigo = alunos.filter((a) => !a.temCodigo).length;
+    const comCodigo = alunos.flatMap((a) => (a.codigo ? [{ nome: a.nome, codigo: a.codigo }] : []));
+    const acoes = (
+      <>
+        <button
+          type="button"
+          className="btn btn-vidro vidro tecla"
+          disabled={comCodigo.length === 0}
+          onClick={() => {
+            if (!imprimirCodigos(turma?.nome ?? '', comCodigo)) toasts.mostrar('O navegador bloqueou a janela de impressão');
+          }}
+        >
+          Imprimir códigos
+        </button>
+        {botaoImportar}
+      </>
+    );
     return (
-      <Bloco titulo="Alunos" texto={textoDosAlunos} acoes={botaoImportar}>
+      <Bloco titulo="Alunos" texto={textoDosAlunos} acoes={acoes}>
         {semCodigo > 0 && (
           <p className="aviso-convite" role="note">
             {semCodigo === 1 ? '1 aluno ainda não tem código de acesso.' : `${semCodigo} alunos ainda não têm código de acesso.`} Eles
-            foram cadastrados antes do código e só entram depois que você emitir o primeiro: use "⋯" › "Emitir código" na linha
-            do aluno.
+            foram cadastrados antes do código e só entram depois que você emitir o primeiro: use "Emitir código" na coluna
+            Código.
           </p>
         )}
         <Tabela
@@ -335,6 +351,34 @@ function Turma() {
         </span>
       ),
     },
+    {
+      rotulo: 'Código',
+      // Sempre à vista: uma hora o aluno esquece. Sem código em texto
+      // (matrícula de antes da cifra, ou sem código), o botão de emitir.
+      celula: (a) =>
+        a.codigo ? (
+          <span className="celula-codigo">
+            <strong className="col-mono">{a.codigo}</strong>
+            <button
+              type="button"
+              className="btn btn-vidro vidro tecla btn-pequeno"
+              aria-label={`Copiar o código de ${a.nome}`}
+              onClick={() => copiarComAviso(a.codigo as string, toasts, `Código de ${a.nome} copiado`)}
+            >
+              Copiar
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-vidro vidro tecla btn-pequeno"
+            aria-label={`Emitir código de ${a.nome}`}
+            onClick={() => setModal({ chave: ++proximaChave, tipo: 'emitir-codigo', aluno: a })}
+          >
+            Emitir código
+          </button>
+        ),
+    },
     { rotulo: 'Acesso', celula: (a) => <SituacaoDoAcesso aluno={a} /> },
     { rotulo: 'Matriculado em', celula: (a) => formatarData(a.entrouEm) },
     { rotulo: 'Sessões', classe: 'col-numero', celula: (a) => contagem(a.totalSessoes) },
@@ -357,7 +401,7 @@ function Turma() {
           rotulo={`Ações de ${aluno.nome}`}
           acoes={[
             {
-              rotulo: aluno.temCodigo ? 'Emitir novo código' : 'Emitir código',
+              rotulo: aluno.codigo ? 'Emitir novo código' : 'Emitir código',
               aoEscolher: () => setModal({ chave: ++proximaChave, tipo: 'emitir-codigo', aluno }),
             },
             {
@@ -511,16 +555,16 @@ function Turma() {
           titulo={aluno.temCodigo ? 'Emitir um código novo?' : 'Emitir o código de acesso?'}
           texto={
             (aluno.temCodigo
-              ? 'O código atual deixa de valer na hora. Use quando o aluno perdeu o código ou ele foi para a pessoa errada. '
+              ? 'O código atual deixa de valer na hora. Use em casos específicos, como um código que foi para a pessoa errada. '
               : 'O aluno foi cadastrado antes do código de acesso e só entra depois de recebê-lo. ') +
-            'O código aparece uma vez só, para você entregar ao aluno. A matrícula e o histórico não mudam.'
+            'O código novo fica sempre na coluna Código da aba Alunos. A matrícula e o histórico não mudam.'
           }
           rotuloAcao="Emitir código"
           rotuloOcupado="Emitindo…"
           enviar={() => api.alunos.emitirCodigo(turmaId, aluno.id)}
           aoConcluir={(resposta) => {
             const { codigo } = resposta as CodigoEmitido;
-            atualizarAlunos((lista) => lista.map((a) => (a.id === aluno.id ? { ...a, temCodigo: true } : a)));
+            atualizarAlunos((lista) => lista.map((a) => (a.id === aluno.id ? { ...a, temCodigo: true, codigo } : a)));
             setModal({ chave: ++proximaChave, tipo: 'mostrar-codigo', aluno, codigo });
           }}
           aoFechar={fechar}
@@ -559,8 +603,8 @@ function Turma() {
         >
           <p className="senha-provisoria col-mono">{codigo}</p>
           <p>
-            O aluno entra com este código em "Sou aluno", agora e nas próximas vezes. Ele não aparece de novo: copie ou
-            imprima agora.
+            O aluno entra com este código em "Sou aluno", agora e nas próximas vezes. Ele fica sempre na coluna Código da aba
+            Alunos.
           </p>
         </Modal>
       );

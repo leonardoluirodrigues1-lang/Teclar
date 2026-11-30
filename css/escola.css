@@ -1264,6 +1264,14 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   font-size: 15px;
 }
 
+/* O código de acesso na lista, com o "Copiar" ao lado, sem quebrar a linha. */
+.celula-codigo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2, 8px);
+  white-space: nowrap;
+}
+
 /* O aluno na lista: a foto (ou a inicial) e o nome na mesma linha. */
 .celula-aluno {
   display: flex;

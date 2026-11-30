@@ -369,6 +369,10 @@ export interface Aluno {
   /** A matrícula já tem código de acesso. false: aluno de antes do código,
    *  o professor emite o primeiro (POST /turmas/:id/alunos/:alunoId/codigo). */
   temCodigo: boolean;
+  /** O código de acesso em texto, que o professor responsável vê sempre na
+   *  aba Alunos. null: sem código, ou emitido antes da cifra (só o hash; o
+   *  professor emite de novo). */
+  codigo: string | null;
   totalSessoes: number;
   wpmMedio: number | null;
   precisaoMedia: number | null;
@@ -379,8 +383,8 @@ export interface Aluno {
 
 /** Resposta de POST /turmas/:id/alunos/importar. Importação parcial é
  *  permitida: cada nome da lista cai numa das três listas. */
-/** Resposta de POST /turmas/:id/alunos/:alunoId/codigo. O código de acesso
- *  em texto só sai aqui (e na importação), uma vez. */
+/** Resposta de POST /turmas/:id/alunos/:alunoId/codigo: o código novo em
+ *  texto (a lista da aba Alunos também passa a mostrá-lo). */
 export interface CodigoEmitido {
   codigo: string;
 }
@@ -710,7 +714,7 @@ export interface EvolucaoDoDia {
  * Aluno que nunca treinou nesta turma vem com totalSessoes 0 e os demais
  * agregados em null (nunca em zero: zero afirmaria "treinou e fez 0 PPM").
  */
-export interface RelatorioAluno extends Aluno {
+export interface RelatorioAluno extends Omit<Aluno, 'codigo'> {
   /** Quantos dos exercícios atribuídos à turma ele concluiu — o "3" de
    *  "3 de 5". null: o back ainda não contou. */
   exerciciosConcluidos: number | null;

@@ -9,7 +9,7 @@
 // Os dois usam o mesmo leitor (utils/listaDeAlunos.ts), a mesma prévia
 // (CampoDaLista) e o mesmo resultado (ResultadoDaImportacao), com os
 // códigos de acesso dos novos para copiar ou imprimir. Quem cria a matrícula
-// e gera o código é o back; os códigos só aparecem nesta resposta.
+// e gera o código é o back; os códigos ficam sempre na aba Alunos.
 
 import { useId, useMemo, useRef, useState } from 'react';
 import { api } from '../nucleo/api.js';
@@ -192,8 +192,8 @@ export function ResultadoDaImportacao({
         {adicionados.length > 0 ? (
           <>
             <p>
-              Cada aluno entra com o próprio código. Entregue a cada um o dele: os códigos não aparecem de novo, então copie
-              ou imprima agora.
+              Cada aluno entra com o próprio código. Entregue a cada um o dele: os códigos ficam sempre na aba Alunos, na
+              coluna Código, se precisar de novo.
             </p>
             <div className="importacao-acoes">
               <button
