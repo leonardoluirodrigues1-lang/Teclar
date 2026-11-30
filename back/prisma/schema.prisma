@@ -173,6 +173,7 @@ model alunosturmas {
   ProfessorID           String            @db.VarChar(100)
   Nome                  String            @db.VarChar(150)
   TokenHash             String?           @unique(map: "uq_alunos_turmas_token") @db.Char(64)
+  TokenCifrado          String?           @db.VarChar(64)
   SenhaHash             String?           @db.VarChar(255)
   SenhaProvisoriaHash   String?           @db.VarChar(255)
   SenhaProvisoriaExpira DateTime?         @db.Timestamp(0)

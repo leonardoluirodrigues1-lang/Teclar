@@ -120,13 +120,15 @@ CREATE TABLE teclardb_v10.alunos (
 -- A matrícula: um aluno em uma turma. O mesmo AlunoID pode estar em turmas
 -- diferentes; o par (ClassID, AlunoID) é único (a chave primária).
 -- O aluno entra só com o código individual da matrícula: o login acha a
--- linha por TokenHash (SHA-256 do código; o código em si nunca é guardado).
+-- linha por TokenHash (SHA-256 do código). O código só fica cifrado (TokenCifrado),
+-- para o professor responsável ver na aba Alunos.
 CREATE TABLE teclardb_v10.alunosturmas (
     ClassID VARCHAR(100) NOT NULL,
     AlunoID VARCHAR(100) NOT NULL,
     ProfessorID VARCHAR(100) NOT NULL,       -- quem matriculou; tem de ser o responsável (FK no par)
     Nome VARCHAR(150) NOT NULL,
     TokenHash CHAR(64) NULL,                 -- SHA-256 em hexa do código de acesso; NULL = sem código emitido
+    TokenCifrado VARCHAR(64) NULL,           -- o mesmo código em AES-256-GCM (chave TECLAR_CHAVE_CODIGOS, só no back); NULL = emitido antes da cifra
     SenhaHash VARCHAR(255) NULL,             -- sem uso desde o código de acesso (fica pelo histórico)
     SenhaProvisoriaHash VARCHAR(255) NULL,   -- sem uso desde o código de acesso
     SenhaProvisoriaExpira TIMESTAMP NULL,    -- sem uso desde o código de acesso
