@@ -38,6 +38,23 @@ ul { list-style: none; }
   white-space: nowrap;
   border: 0;
 }
+/* Input escondido (o de arquivo da importação por CSV): as regras de campo,
+   como .campo-modal input (0,1,1: width 100%, padding, borda), ganhavam do
+   .sr-only e o deixavam com ~1000px, dando rolagem ao .modal-overlay. A
+   classe repetida sobe para 0,2,1 e vence qualquer regra de campo. */
+input.sr-only.sr-only {
+  position: absolute;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* ---------------------------------------------------------------------------
    Fundo: a camada fixa atrás da página. A luz dentro dela é o disco de

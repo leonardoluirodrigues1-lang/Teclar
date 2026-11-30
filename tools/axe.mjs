@@ -240,7 +240,12 @@ try {
     await tab();
     const primeiroTab = await avaliar(PRIMEIRO_TAB);
 
-    const problemas = violacoes.length + contraste.length;
+    // Modal aberto não pode dar rolagem horizontal ao overlay (o input de
+    // arquivo sr-only largo demais já fez isso): é falha também.
+    const transborda = await avaliar(
+      `(() => { const o = document.querySelector('.modal-overlay'); return o && o.scrollWidth > o.clientWidth ? o.scrollWidth + ' > ' + o.clientWidth : ''; })()`
+    );
+    const problemas = violacoes.length + contraste.length + (transborda ? 1 : 0);
     falhas += problemas;
     const desvio = onde !== pagina.split('?')[0] ? ` (foi para ${onde})` : '';
     console.log(`\n## ${pagina}${desvio}: ${problemas ? `${problemas} falha(s)` : 'ok'}`);
@@ -249,6 +254,7 @@ try {
       for (const e of v.exemplos) console.log(`    ${e}`);
     }
     for (const c of contraste) console.log(`- contraste ${c}`);
+    if (transborda) console.log(`- modal com rolagem horizontal (scrollWidth ${transborda} clientWidth)`);
     console.log(`  1º Tab: ${primeiroTab}`);
   }
   ws.close();
