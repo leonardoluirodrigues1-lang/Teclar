@@ -34,11 +34,20 @@ function useListaDeAlunos(destino: TurmaDeDestino, jaNaTurma: readonly string[])
     () => (arquivo ? lerListaDeAlunos(arquivo.texto, destino, jaNaTurma) : null),
     [arquivo, destino.nome, destino.ano, jaNaTurma]
   );
+  // Vão para o back as linhas sem problema, inclusive as de quem já está na
+  // turma: o back as devolve em "Já estavam na turma", sem duplicar ninguém.
   const nomes = leitura ? nomesParaImportar(leitura.linhas) : [];
+  const linhas = leitura?.linhas ?? [];
+  const contagem = {
+    novos: linhas.filter((l) => l.problema === null && l.aviso === null).length,
+    jaNaTurma: linhas.filter((l) => l.problema === null && l.aviso !== null).length,
+    comProblema: linhas.filter((l) => l.problema !== null).length,
+  };
   return {
     arquivo,
     leitura,
     nomes,
+    contagem,
     async escolher(escolhido: File | undefined) {
       setArquivo(escolhido ? { nome: escolhido.name, texto: decodificarCsv(await escolhido.arrayBuffer()) } : null);
     },
@@ -57,7 +66,6 @@ function CampoDaLista({ lista, destino, desativado }: { lista: Lista; destino: T
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const { leitura } = lista;
-  const comProblema = leitura ? leitura.linhas.filter((l) => l.problema !== null).length : 0;
 
   return (
     <div className="importacao">
@@ -107,7 +115,7 @@ function CampoDaLista({ lista, destino, desativado }: { lista: Lista; destino: T
         )}
       </div>
 
-      {leitura && <PreviaDaLista leitura={leitura} destino={destino} comProblema={comProblema} prontos={lista.nomes.length} />}
+      {leitura && <PreviaDaLista leitura={leitura} destino={destino} contagem={lista.contagem} />}
     </div>
   );
 }
@@ -115,13 +123,11 @@ function CampoDaLista({ lista, destino, desativado }: { lista: Lista; destino: T
 function PreviaDaLista({
   leitura,
   destino,
-  comProblema,
-  prontos,
+  contagem,
 }: {
   leitura: LeituraDaLista;
   destino: TurmaDeDestino;
-  comProblema: number;
-  prontos: number;
+  contagem: Lista['contagem'];
 }) {
   if (leitura.erro) {
     return (
@@ -136,8 +142,9 @@ function PreviaDaLista({
         Turma de destino: <strong>{descreverDestino(destino)}</strong>
       </p>
       <p aria-live="polite">
-        {porExtenso(prontos, 'aluno pronto', 'alunos prontos')} para importar
-        {comProblema > 0 && `, ${porExtenso(comProblema, 'linha com problema', 'linhas com problema')} (não entra${comProblema === 1 ? '' : 'm'})`}.
+        {porExtenso(contagem.novos, 'novo', 'novos')} para importar,{' '}
+        {contagem.jaNaTurma === 1 ? '1 já está na turma' : `${contagem.jaNaTurma} já estão na turma`},{' '}
+        {porExtenso(contagem.comProblema, 'linha com problema', 'linhas com problema')}.
       </p>
       {leitura.linhas.length > 0 && (
         <ul className="importacao-linhas">
@@ -287,8 +294,11 @@ export function ModalImportarAlunos({
   const [erro, setErro] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
 
+  // Sem ninguém novo não há o que importar (reimportar a mesma lista não muda nada).
+  const novos = lista.contagem.novos;
+
   async function importar() {
-    if (ocupado || lista.nomes.length === 0) return;
+    if (ocupado || novos === 0) return;
     setOcupado(true);
     setErro(null);
     try {
@@ -306,11 +316,11 @@ export function ModalImportarAlunos({
     ? [{ rotulo: 'Pronto', principal: true }]
     : [
         {
-          rotulo: ocupado ? 'Importando…' : `Importar ${porExtenso(lista.nomes.length, 'aluno', 'alunos')}`,
+          rotulo: ocupado ? 'Importando…' : `Importar ${porExtenso(novos, 'novo', 'novos')}`,
           principal: true,
           fecha: false,
           aoClicar: importar,
-          disabled: ocupado || lista.nomes.length === 0,
+          disabled: ocupado || novos === 0,
         },
         { rotulo: 'Cancelar', disabled: ocupado },
       ];
