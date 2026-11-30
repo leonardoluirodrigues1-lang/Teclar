@@ -15,5 +15,3 @@ services:
         sync: false
       - key: CORS_ORIGIN
         sync: false
-      - key: TECLAR_CHAVE_CODIGOS
-        sync: false

@@ -128,7 +128,7 @@ CREATE TABLE teclardb_v10.alunosturmas (
     ProfessorID VARCHAR(100) NOT NULL,       -- quem matriculou; tem de ser o responsável (FK no par)
     Nome VARCHAR(150) NOT NULL,
     TokenHash CHAR(64) NULL,                 -- SHA-256 em hexa do código de acesso; NULL = sem código emitido
-    TokenCifrado VARCHAR(64) NULL,           -- o mesmo código em AES-256-GCM (chave TECLAR_CHAVE_CODIGOS, só no back); NULL = emitido antes da cifra
+    TokenCifrado VARCHAR(64) NULL,           -- o mesmo código em AES-256-GCM (chave derivada da DATABASE_URL, só no back); NULL = emitido antes da cifra
     SenhaHash VARCHAR(255) NULL,             -- sem uso desde o código de acesso (fica pelo histórico)
     SenhaProvisoriaHash VARCHAR(255) NULL,   -- sem uso desde o código de acesso
     SenhaProvisoriaExpira TIMESTAMP NULL,    -- sem uso desde o código de acesso

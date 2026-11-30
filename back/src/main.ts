@@ -9,7 +9,6 @@ import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { montarSwagger } from './swagger.js';
-import { chaveDosCodigos } from './autenticacao/codigo-de-acesso.js';
 
 // O front chama CONFIG.BASE_URL = 'http://localhost:3000/api' (js/config.ts)
 // mais a rota do contrato: POST /auth/login vira /api/auth/login. Os dois
@@ -30,8 +29,6 @@ const ORIGENS_DO_FRONT = [
 ];
 
 async function iniciar(): Promise<void> {
-  // Sem a chave dos códigos o back não sobe: a mensagem diz o que falta.
-  chaveDosCodigos();
   // bodyParser: false + useBodyParser abaixo: só para subir o limite do JSON.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   // 256 KB, e não os 100 KB padrão: a capa da turma vem em base64 (150 KB de

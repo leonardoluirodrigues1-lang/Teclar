@@ -5,7 +5,7 @@
 -- Por quê: o código sumia depois da emissão e o professor precisa dele quando
 -- o aluno esquece. O TokenHash continua sendo o único usado no login (busca
 -- pelo hash); TokenCifrado é o mesmo código em AES-256-GCM, com a chave
--- TECLAR_CHAVE_CODIGOS que só o back conhece, e só volta a texto para o
+-- que o back deriva da DATABASE_URL, e só volta a texto para o
 -- professor responsável pela turma.
 --   TokenCifrado  base64url de IV (12 bytes) + tag (16) + código cifrado;
 --                 NULL = matrícula emitida antes desta mudança (o professor reemite)

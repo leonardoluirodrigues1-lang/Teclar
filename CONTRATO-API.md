@@ -1340,7 +1340,7 @@ O token: a turma tem de ser da conta.
 
 **Regras de negócio no back (a tela não calcula):**
 
-alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula, aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL, codigo = TokenCifrado aberto com AES-256-GCM (chave TECLAR_CHAVE_CODIGOS), ou null quando a matrícula não tem código ou foi emitida antes da cifra (só o hash: o professor reemite). Agregados prontos, null (nunca 0) para quem nunca treinou. Hash, cifrado e senha nunca saem.
+alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula, aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL, codigo = TokenCifrado aberto com AES-256-GCM (chave = SHA-256 de "teclar-codigos-v1:" + DATABASE_URL), ou null quando a matrícula não tem código ou foi emitida antes da cifra (só o hash: o professor reemite). Agregados prontos, null (nunca 0) para quem nunca treinou. Hash, cifrado e senha nunca saem.
 
 ### `POST /turmas/:id/alunos/importar`
 

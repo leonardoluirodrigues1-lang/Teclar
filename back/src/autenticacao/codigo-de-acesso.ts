@@ -10,7 +10,7 @@
 //     possíveis (~40 bits) e o limite de códigos errados por IP, chutar não
 //     compensa.
 //   - O código também fica cifrado (alunosturmas.TokenCifrado, AES-256-GCM
-//     com a chave TECLAR_CHAVE_CODIGOS, só no back), para o professor
+//     com a chave derivada da DATABASE_URL, só no back), para o professor
 //     responsável voltar a vê-lo na aba Alunos. O login nunca usa o cifrado.
 //     Emitir de novo troca o hash e o cifrado: o código anterior deixa de valer.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from 'node:crypto';
@@ -43,15 +43,18 @@ export function hashDoCodigo(codigo: string): string {
   return createHash('sha256').update(codigo).digest('hex');
 }
 
-// A chave do AES-256-GCM: 32 bytes em base64, só em variável de ambiente.
-// Sem ela o back nem sobe (main.ts chama isto antes de tudo): melhor do que
-// gravar código sem cifra ou emitir código que o professor não volta a ver.
+// A chave do AES-256-GCM sai da DATABASE_URL (SHA-256 com um prefixo de
+// versão): sem variável extra para configurar no Render, e o back já não
+// sobe sem a DATABASE_URL. Quem lê a URL já poderia trocar o TokenHash, então
+// derivar dela não abre acesso novo. Trocar a senha do banco muda a chave:
+// os códigos somem da tela (codigo null), o login segue pelo hash e basta
+// o professor reemitir.
 export function chaveDosCodigos(): Buffer {
-  const chave = Buffer.from(process.env.TECLAR_CHAVE_CODIGOS ?? '', 'base64');
-  if (chave.length !== 32) {
-    throw new Error('TECLAR_CHAVE_CODIGOS ausente ou inválida: precisa ser 32 bytes em base64. Veja o .env.example.');
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error('DATABASE_URL não definida: sem ela não há chave para os códigos de acesso.');
   }
-  return chave;
+  return createHash('sha256').update('teclar-codigos-v1:' + url).digest();
 }
 
 // base64url de IV (12) + tag (16) + código: 48 caracteres, cabe no VARCHAR(64).
