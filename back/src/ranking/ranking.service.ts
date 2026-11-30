@@ -65,10 +65,10 @@ export class RankingService {
     // que não é a dele, ou turma arquivada, é 404, e não 403 — o 403 diria "essa turma
     // existe, só não é sua".
     const aluno = await this.banco.alunosturmas.findUnique({
-      where: { AlunoID: identidade.id },
+      where: { ClassID_AlunoID: { ClassID: turmaId, AlunoID: identidade.id } },
       include: { classesprof: { select: { Ativa: true } } },
     });
-    if (!aluno || aluno.ClassID !== turmaId || !aluno.classesprof.Ativa) {
+    if (!aluno || !aluno.classesprof.Ativa) {
       throw new NotFoundException({ mensagem: 'Turma não encontrada.', codigo: 'NAO_ENCONTRADO' });
     }
 

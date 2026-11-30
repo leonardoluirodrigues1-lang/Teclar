@@ -1,30 +1,22 @@
 // A regra do grupo Autenticação (ver CONTRATO-API.md): o POST /auth/login,
-// o POST /auth/cadastro e o GET /auth/eu. O logout não tem regra (ver o
-// controller). Abaixo, o que vale para o login:
+// o POST /auth/aluno, o POST /auth/cadastro e o GET /auth/eu. O logout não
+// tem regra (ver o controller).
 //
-// Um login para duas tabelas:
-//   conta (Users)  -> { email, senha }
-//   aluno (Alunos) -> { codigo, nome, senha }
-// É a presença de `codigo` no corpo que diz qual tabela procurar.
-// Responde { token, usuario }. Aluno que entrou com a senha provisória vem
-// com usuario.precisaTrocarSenha: true (e o /auth/eu repete isso até ele
-// criar a senha dele em POST /aluno/senha).
+// Duas entradas, uma por tabela:
+//   conta (Users)          POST /auth/login { email, senha }
+//   aluno (alunosturmas)   POST /auth/aluno { codigo }  -- o código de acesso
+//                          individual que o professor entregou
+// As duas respondem { token, usuario }.
 //
 // Credencial errada é sempre o mesmo 401 CREDENCIAIS, exista a conta ou
-// não, e no aluno sem dizer se o errado foi o código, o nome ou a senha:
-// qualquer pista transformaria o login num jeito de descobrir quem tem
-// conta, ou quem está em qual turma.
-//
-// O aluno (banco v8) é POR TURMA: a linha de Alunos já tem o ClassID. O
-// mesmo nome em duas turmas são duas pessoas para o banco, cada uma com a
-// sua senha — o código da turma é o que diz de qual delas se trata.
+// não: qualquer pista transformaria o login num jeito de descobrir quem tem
+// conta. O código do aluno não tem "quase certo": ou acha a matrícula, ou não.
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
-  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -32,8 +24,9 @@ import bcrypt from 'bcryptjs';
 import { BancoService } from '../banco/banco.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { problemaNaSenhaDaConta, problemaNoEmail, problemaNoNome } from './regras-do-cadastro.js';
-import { CUSTO_BCRYPT_ALUNO, problemaNaSenhaDoAluno, provisoriaValida } from './senha-do-aluno.js';
+import { hashDoCodigo, normalizarCodigoDeAcesso } from './codigo-de-acesso.js';
 import { TentativasDeLogin } from './tentativas-de-login.js';
+import { matriculaDoToken } from './token.js';
 import type { ConteudoDoToken, Identidade, TipoDeLogin } from './token.js';
 import { dadosInvalidos } from '../dados-invalidos.js';
 import { bytesDaFoto, semFoto, type ImagemDaFoto } from '../foto.js';
@@ -43,9 +36,12 @@ import { webpComoDataUrl } from '../imagem-webp.js';
 // (ou quem chamar com curl) mandou texto.
 export interface CorpoDoLogin {
   email?: unknown;
-  codigo?: unknown;
-  nome?: unknown;
   senha?: unknown;
+}
+
+// A entrada do aluno: só o código de acesso.
+export interface CorpoDaEntradaDoAluno {
+  codigo?: unknown;
 }
 
 // O corpo do cadastro como chega (DadosCadastro no contrato). Tudo
@@ -74,11 +70,9 @@ interface UsuarioAluno {
   id: string;
   nome: string;
   tipo: 'aluno';
-  // Uma turma só (o aluno é por turma), mas em lista: é a forma que o
+  // A turma da matrícula do token (uma só), em lista: é a forma que o
   // contrato e a tela já usam.
   turmas: { id: string; nome: string; codigo: string }[];
-  // true enquanto o aluno não criou a senha dele (entrou pela provisória).
-  precisaTrocarSenha?: true;
   // Tem foto de perfil (GET /aluno/foto).
   temFoto: boolean;
 }
@@ -94,17 +88,17 @@ export interface RespostaLogin {
 // O custo fica gravado dentro do hash, então comparar não depende dele.
 const CUSTO_BCRYPT = 10;
 
-// Um hash bcrypt de verdade, de uma senha que ninguém sabe. Quando o e-mail
-// (ou o aluno) não existe, a senha é comparada com ele mesmo assim: sem
-// isso o "não existe" responderia em 1 ms e o "senha errada" em ~70 ms (o
-// tempo do bcrypt), e a demora denunciaria quem existe.
-// Códigos de turma que não existem, por IP, no mesmo minuto (o esquema do
-// login: em memória, só a falha conta). Bem acima das 5 senhas do login: a
-// turma inteira sai pelo mesmo IP da escola e erra o código digitando, e o
-// que se quer barrar é quem chuta códigos aos montes para achar turmas.
+// Códigos de acesso errados, por IP, no mesmo minuto (o esquema do login:
+// em memória, só a falha conta). Acima das 5 senhas do login: a turma
+// inteira sai pelo mesmo IP da escola e erra digitando, e o que se quer
+// barrar é quem chuta códigos aos montes.
 const MAXIMO_DE_CODIGOS_ERRADOS = 20;
 const CODIGOS_DEMAIS = 'Muitos códigos errados seguidos. Espere um minuto e tente de novo.';
 
+// Um hash bcrypt de verdade, de uma senha que ninguém sabe. Quando o e-mail
+// não existe, a senha é comparada com ele mesmo assim: sem isso o "não
+// existe" responderia em 1 ms e o "senha errada" em ~70 ms (o tempo do
+// bcrypt), e a demora denunciaria quem existe.
 const HASH_DE_NINGUEM = bcrypt.hashSync('nenhuma-senha-confere-com-este-hash', CUSTO_BCRYPT);
 
 @Injectable()
@@ -123,23 +117,19 @@ export class AutenticacaoService {
     return this.comLimite(`${ip}|${identidadeDoLogin(corpo)}`, () => this.autenticar(corpo));
   }
 
-  // POST /auth/aluno: a entrada do aluno, com o mesmo contador do login. A
-  // chave é a mesma do login de aluno (código + nome): errar aqui e lá soma
-  // no mesmo minuto.
-  entrarNaTurma(corpo: CorpoDoLogin, ip: string): Promise<RespostaLogin> {
-    const identidade = identidadeDoLogin({ codigo: corpo?.codigo ?? '', nome: corpo?.nome });
-    return this.comLimite(`${ip}|${identidade}`, () =>
-      this.entrarOuMatricular(
-        ip,
-        normalizarCodigo(corpo?.codigo),
-        normalizarNome(corpo?.nome),
-        String(corpo?.senha ?? '').trim(),
-      ),
-    );
+  // POST /auth/aluno: o aluno entra com o código de acesso da matrícula. O
+  // contador é por IP (o código é a única coisa que ele manda).
+  entrarComCodigo(corpo: CorpoDaEntradaDoAluno, ip: string): Promise<RespostaLogin> {
+    return this.comLimite(`codigo|${ip}`, () => this.entrarComoAluno(normalizarCodigoDeAcesso(corpo?.codigo)), MAXIMO_DE_CODIGOS_ERRADOS, CODIGOS_DEMAIS);
   }
 
-  private async comLimite(chave: string, autenticar: () => Promise<RespostaLogin>): Promise<RespostaLogin> {
-    this.tentativas.conferir(chave);
+  private async comLimite(
+    chave: string,
+    autenticar: () => Promise<RespostaLogin>,
+    maximo?: number,
+    mensagem?: string,
+  ): Promise<RespostaLogin> {
+    this.tentativas.conferir(chave, maximo, mensagem);
     try {
       const resposta = await autenticar();
       this.tentativas.zerar(chave);
@@ -153,86 +143,11 @@ export class AutenticacaoService {
     }
   }
 
-  // GET /auth/turmas/:codigo: o passo 1 da tela do aluno. Devolve o nome da
-  // turma para ele conferir que digitou o código certo.
-  async turmaPeloCodigo(codigoBruto: unknown, ip: string): Promise<{ nome: string }> {
-    const turma = await this.turmaAberta(normalizarCodigo(codigoBruto), ip);
-    return { nome: turma.NomeTurma ?? '' };
-  }
-
-  // A turma do código, só se existe e não está arquivada. O código que não
-  // existe soma no contador do IP (GET /auth/turmas/:codigo e POST
-  // /auth/aluno, as duas portas que dizem se um código existe); passou do
-  // teto, 429 até o minuto passar, mesmo com um código certo.
-  private async turmaAberta(codigo: string, ip: string) {
-    const chave = `codigo|${ip}`;
-    this.tentativas.conferir(chave, MAXIMO_DE_CODIGOS_ERRADOS, CODIGOS_DEMAIS);
-    const turma =
-      codigo === ''
-        ? null
-        : await this.banco.classesprof.findUnique({
-            where: { Codigo: codigo },
-            select: { ClassID: true, NomeTurma: true, Codigo: true, Ativa: true },
-          });
-    if (!turma) {
-      this.tentativas.somarFalha(chave);
-      throw new NotFoundException({ mensagem: 'Não existe turma com esse código.', codigo: 'TURMA_NAO_ENCONTRADA' });
-    }
-    if (turma.Ativa === false) {
-      throw new ForbiddenException({ mensagem: 'Esta turma foi arquivada.', codigo: 'TURMA_ARQUIVADA' });
-    }
-    return turma;
-  }
-
-  // Nome já na turma: é login (a mesma conferência do POST /auth/login).
-  // Nome novo: é o primeiro acesso, e a matrícula nasce com a senha que ele
-  // escolheu. Aqui o nome na turma deixa de ser segredo (a resposta muda
-  // entre os dois casos): é o preço de o aluno se matricular sozinho.
-  private async entrarOuMatricular(ip: string, codigo: string, nome: string, senha: string): Promise<RespostaLogin> {
-    const turma = await this.turmaAberta(codigo, ip);
-    const aluno = await this.procurarAluno(codigo, nome);
-    if (aluno !== null) {
-      return this.conferirAluno(aluno, senha, senhaIncorreta);
-    }
-
-    const problema = problemaNoNome(nome) ?? problemaNaSenhaDoAluno(senha);
-    if (problema !== null) {
-      throw dadosInvalidos(problema);
-    }
-    // bcrypt fora da transação: não segura a conexão durante o hash.
-    const hash = await bcrypt.hash(senha, CUSTO_BCRYPT);
-    let novo;
-    try {
-      // O ID e a matrícula nascem juntos: se o nome colidir (outro aparelho
-      // matriculou o mesmo nome agora), a transação desfaz o ID.
-      novo = await this.banco.$transaction(async (tx) => {
-        const id = randomUUID();
-        await tx.alunos.create({ data: { ID: id } });
-        return tx.alunosturmas.create({ data: { ClassID: turma.ClassID, AlunoID: id, Nome: nome, SenhaHash: hash } });
-      });
-    } catch (erro) {
-      // P2002: o UNIQUE (ClassID, Nome) recusou.
-      if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === 'P2002') {
-        throw new ConflictException({
-          mensagem: 'Já tem alguém com esse nome nesta turma. Se não é você, use também seu sobrenome.',
-          codigo: 'NOME_EM_USO',
-        });
-      }
-      throw erro;
-    }
-    return this.respostaDoAluno({ ...novo, classesprof: turma });
-  }
-
   private async autenticar(corpo: CorpoDoLogin): Promise<RespostaLogin> {
     // As pontas da senha são aparadas antes de tudo: senha colada costuma
     // trazer espaço ou quebra de linha no fim. É seguro porque nenhuma
-    // senha gravada tem espaço nas pontas — a de conta é recusada assim no
-    // cadastro, e a de aluno é gravada já aparada (ver entrarComoAluno).
+    // senha de conta gravada tem espaço nas pontas (o cadastro recusa).
     const senha = String(corpo?.senha ?? '').trim();
-
-    if (corpo?.codigo !== undefined) {
-      return this.entrarComoAluno(normalizarCodigo(corpo.codigo), normalizarNome(corpo.nome), senha);
-    }
     return this.entrarComoConta(normalizarEmail(corpo?.email), senha);
   }
 
@@ -258,7 +173,7 @@ export class AutenticacaoService {
       throw contaDesativada();
     }
 
-    return { token: await this.emitirToken(conta.ID, 'conta'), usuario: usuarioDaConta(conta, await this.temFoto({ id: conta.ID, tipo: 'conta' })) };
+    return { token: await this.emitirToken({ id: conta.ID, tipo: 'conta' }), usuario: usuarioDaConta(conta, await this.temFoto({ id: conta.ID, tipo: 'conta' })) };
   }
 
   // Cadastro (só conta: aluno não se cadastra, é importado pelo professor)
@@ -299,7 +214,7 @@ export class AutenticacaoService {
 
     // Conta recém-criada não tem campanha: o usuario sai sem campanhaAtiva.
     const usuario = usuarioDaConta({ ...conta, campanhassolo: null }, false);
-    return { token: await this.emitirToken(conta.ID, 'conta'), usuario };
+    return { token: await this.emitirToken({ id: conta.ID, tipo: 'conta' }), usuario };
   }
 
   // Quem sou eu (GET /auth/eu)
@@ -309,7 +224,7 @@ export class AutenticacaoService {
   // porque a conta pode ter sido desativada depois do login.
   quemSouEu(identidade: Identidade): Promise<Usuario> {
     if (identidade.tipo === 'aluno') {
-      return this.alunoDoToken(identidade.id);
+      return this.alunoDoToken(identidade);
     }
     return this.contaDoToken(identidade.id);
   }
@@ -342,24 +257,6 @@ export class AutenticacaoService {
     await this.banco.users.update({ where: { ID: id }, data: { SenhaHash: await bcrypt.hash(nova, CUSTO_BCRYPT) } });
   }
 
-  // PUT /aluno/senha: o aluno que JÁ tem senha troca a da matrícula dele,
-  // com a senha atual e a regra da senha do aluno (6 a 20, letra e número,
-  // aparada). A provisória que restar deixa de valer.
-  async trocarSenhaDoAluno(identidade: Identidade, corpo: { senhaAtual?: unknown; novaSenha?: unknown }): Promise<void> {
-    soAluno(identidade);
-    const nova = String(corpo?.novaSenha ?? '').trim();
-    const problema = problemaNaSenhaDoAluno(nova);
-    if (problema !== null) {
-      throw dadosInvalidos(problema);
-    }
-    const aluno = await this.banco.alunosturmas.findUnique({ where: { AlunoID: identidade.id }, select: { SenhaHash: true } });
-    await this.conferirSenhaAtual(`troca|aluno|${identidade.id}`, String(corpo?.senhaAtual ?? '').trim(), aluno?.SenhaHash ?? null);
-    await this.banco.alunosturmas.update({
-      where: { AlunoID: identidade.id },
-      data: { SenhaHash: await bcrypt.hash(nova, CUSTO_BCRYPT_ALUNO), SenhaProvisoriaHash: null, SenhaProvisoriaExpira: null },
-    });
-  }
-
   // --- Foto de perfil: PUT, GET e DELETE de /conta/foto e /aluno/foto ---------
   // Só a própria: o id sai do token, e o tipo do token tem de ser o da rota.
 
@@ -369,7 +266,7 @@ export class AutenticacaoService {
     if (tipo === 'conta') {
       await this.banco.users.update({ where: { ID: id }, data: { Foto } });
     } else {
-      await this.banco.alunosturmas.update({ where: { AlunoID: id }, data: { Foto } });
+      await this.banco.alunosturmas.update({ where: matriculaDoToken(identidade), data: { Foto } });
     }
     return this.quemSouEu(identidade);
   }
@@ -379,7 +276,7 @@ export class AutenticacaoService {
     const linha =
       tipo === 'conta'
         ? await this.banco.users.findUnique({ where: { ID: id }, select: { Foto: true } })
-        : await this.banco.alunosturmas.findUnique({ where: { AlunoID: id }, select: { Foto: true } });
+        : await this.banco.alunosturmas.findUnique({ where: matriculaDoToken(identidade), select: { Foto: true } });
     if (!linha?.Foto) {
       throw semFoto();
     }
@@ -391,7 +288,7 @@ export class AutenticacaoService {
     if (tipo === 'conta') {
       await this.banco.users.update({ where: { ID: id }, data: { Foto: null } });
     } else {
-      await this.banco.alunosturmas.update({ where: { AlunoID: id }, data: { Foto: null } });
+      await this.banco.alunosturmas.update({ where: matriculaDoToken(identidade), data: { Foto: null } });
     }
   }
 
@@ -400,7 +297,7 @@ export class AutenticacaoService {
     const quantas =
       identidade.tipo === 'conta'
         ? await this.banco.users.count({ where: { ID: identidade.id, Foto: { not: null } } })
-        : await this.banco.alunosturmas.count({ where: { AlunoID: identidade.id, Foto: { not: null } } });
+        : await this.banco.alunosturmas.count({ where: { ...matriculaDoToken(identidade).ClassID_AlunoID, Foto: { not: null } } });
     return quantas > 0;
   }
 
@@ -431,118 +328,59 @@ export class AutenticacaoService {
     return usuarioDaConta(conta, await this.temFoto({ id, tipo: 'conta' }));
   }
 
-  private async alunoDoToken(id: string): Promise<UsuarioAluno> {
-    // v10: o id do token é o AlunoID da matrícula (alunosturmas).
-    const aluno = await this.banco.alunosturmas.findUnique({
-      where: { AlunoID: id },
-      include: { classesprof: { select: { ClassID: true, NomeTurma: true, Codigo: true, Ativa: true } } },
-    });
+  private async alunoDoToken(identidade: Identidade): Promise<UsuarioAluno> {
+    const aluno = await this.banco.alunosturmas.findUnique({ where: matriculaDoToken(identidade), include: TURMA_DO_ALUNO });
     // Mesmo raciocínio da conta: aluno removido, desativado, ou com a
     // turma arquivada depois do login perde a sessão.
     if (!aluno || aluno.Ativo === false || aluno.classesprof.Ativa === false) {
       throw tokenInvalido();
     }
-    return usuarioDoAluno(aluno, await this.temFoto({ id, tipo: 'aluno' }));
+    return usuarioDoAluno(aluno, await this.temFoto(identidade));
   }
 
-  // Aluno (Alunos, dentro de uma turma)
+  // Aluno (a matrícula em alunosturmas)
 
-  private async entrarComoAluno(codigo: string, nome: string, senha: string): Promise<RespostaLogin> {
-    const aluno = await this.procurarAluno(codigo, nome);
-
-    if (aluno === null) {
-      // Gasta o tempo de um bcrypt mesmo sem aluno, pelo mesmo motivo da
-      // conta: a demora não pode dizer se o nome está na turma.
-      await senhaConfere(senha, null);
-      throw credenciaisInvalidas();
-    }
-    return this.conferirAluno(aluno, senha, credenciaisInvalidas);
-  }
-
-  // O aluno achado: confere a senha (ou a provisória) e entra. `recusa` é o
-  // 401 de quem chamou: o login não diz o que errou; a entrada diz.
-  private async conferirAluno(
-    aluno: AlunoEncontrado,
-    senha: string,
-    recusa: () => UnauthorizedException,
-  ): Promise<RespostaLogin> {
-    // SenhaHash NULL: o aluno ainda não criou a senha dele. Só a provisória
-    // do professor, dentro da validade, abre o login — nunca uma senha
-    // qualquer.
-    if (aluno.SenhaHash === null) {
-      return this.entrarComProvisoria(aluno, senha, recusa);
-    }
-
-    const senhaCerta = await senhaConfere(senha, aluno.SenhaHash);
-    if (!senhaCerta) {
-      throw recusa();
-    }
-    // Só depois da senha certa, como na conta: o 403 confirmaria que o
-    // nome está na turma.
-    exigirAlunoLiberado(aluno);
-
-    return this.respostaDoAluno(aluno);
-  }
-
-  // A linha de Alunos com esse nome, na turma desse código; null se não há.
-  //
-  // A comparação de Nome e de Codigo é a do banco: as duas colunas são
-  // utf8mb4_unicode_ci, que ignora maiúscula e acento ("ana pires" acha
-  // "Ána Pires") e espaço no fim. Comparar aqui no JavaScript daria duas
-  // regras para a mesma pergunta — e o UNIQUE (ClassID, Nome) do banco,
-  // que é quem impede dois nomes iguais na turma, usa a do banco.
-  private procurarAluno(codigo: string, nome: string) {
-    // Sem código ou sem nome não há o que procurar. Sem esta guarda,
-    // Nome = '' poderia casar com uma linha vazia que nunca deveria existir.
-    if (codigo === '' || nome === '') {
-      return Promise.resolve(null);
-    }
-    return this.banco.alunosturmas.findFirst({
-      where: { Nome: nome, classesprof: { Codigo: codigo } },
-      include: { classesprof: { select: { ClassID: true, NomeTurma: true, Codigo: true, Ativa: true } } },
-    });
-  }
-
-  // A senha provisória (ver senha-do-aluno.ts): confere com o hash dela e,
-  // se bate e está no prazo, APAGA a provisória (uso único) e entra com
-  // precisaTrocarSenha. Sem provisória válida, gasta o tempo do bcrypt e
-  // responde o mesmo 401 de senha errada.
-  private async entrarComProvisoria(
-    aluno: AlunoEncontrado,
-    senha: string,
-    recusa: () => UnauthorizedException,
-  ): Promise<RespostaLogin> {
-    const valida = provisoriaValida(aluno.SenhaProvisoriaHash, aluno.SenhaProvisoriaExpira);
-    const senhaCerta = await senhaConfere(senha, valida ? aluno.SenhaProvisoriaHash : null);
-    if (!senhaCerta) {
-      throw recusa();
+  // O código acha a matrícula pelo hash. Código que não existe (ou que o
+  // professor já trocou) é 401 e soma no contador do IP.
+  private async entrarComoAluno(codigo: string): Promise<RespostaLogin> {
+    const aluno =
+      codigo === ''
+        ? null
+        : await this.banco.alunosturmas.findUnique({ where: { TokenHash: hashDoCodigo(codigo) }, include: TURMA_DO_ALUNO });
+    if (!aluno) {
+      throw new UnauthorizedException({ mensagem: 'Código de acesso inválido.', codigo: 'CREDENCIAIS' });
     }
     exigirAlunoLiberado(aluno);
 
-    // updateMany com o hash no filtro: dois aparelhos com a mesma
-    // provisória ao mesmo tempo, só um a consome; o outro cai no 401.
-    const consumiu = await this.banco.alunosturmas.updateMany({
-      where: { AlunoID: aluno.AlunoID, SenhaHash: null, SenhaProvisoriaHash: aluno.SenhaProvisoriaHash },
-      data: { SenhaProvisoriaHash: null, SenhaProvisoriaExpira: null },
+    // Primeiro acesso: a matrícula sai de "Aguardando primeiro acesso".
+    // PrimeiroAcesso null no filtro: só o primeiro grava a data.
+    await this.banco.alunosturmas.updateMany({
+      where: { ClassID: aluno.ClassID, AlunoID: aluno.AlunoID, PrimeiroAcesso: null },
+      data: { PrimeiroAcesso: new Date() },
     });
-    if (consumiu.count !== 1) {
-      throw recusa();
+    const identidade: Identidade = { id: aluno.AlunoID, tipo: 'aluno', turma: aluno.ClassID };
+    return { token: await this.emitirToken(identidade), usuario: usuarioDoAluno(aluno, await this.temFoto(identidade)) };
+  }
+
+  private emitirToken(identidade: Identidade): Promise<string> {
+    const conteudo: ConteudoDoToken = { sub: identidade.id, tipo: identidade.tipo };
+    if (identidade.turma) {
+      conteudo.turma = identidade.turma;
     }
-    return this.respostaDoAluno(aluno);
-  }
-
-  private async respostaDoAluno(aluno: AlunoEncontrado): Promise<RespostaLogin> {
-    return { token: await this.emitirToken(aluno.AlunoID, 'aluno'), usuario: usuarioDoAluno(aluno, await this.temFoto({ id: aluno.AlunoID, tipo: 'aluno' })) };
-  }
-
-  private emitirToken(id: string, tipo: TipoDeLogin): Promise<string> {
-    const conteudo: ConteudoDoToken = { sub: id, tipo };
     return this.jwt.signAsync(conteudo);
   }
 }
 
-// O aluno como procurarAluno() devolve, já com a turma.
-type AlunoEncontrado = NonNullable<Awaited<ReturnType<AutenticacaoService['procurarAluno']>>>;
+// A turma que vem junto da matrícula, no login e no /auth/eu.
+const TURMA_DO_ALUNO = { classesprof: { select: { ClassID: true, NomeTurma: true, Codigo: true, Ativa: true } } } as const;
+
+// A matrícula com a turma, como as duas consultas acima devolvem.
+interface AlunoEncontrado {
+  AlunoID: string;
+  Nome: string;
+  Ativo: boolean;
+  classesprof: { ClassID: string; NomeTurma: string | null; Codigo: string; Ativa: boolean };
+}
 
 // O mínimo de Users que a resposta precisa, com a campanha (null sem).
 interface ContaComCampanha {
@@ -565,18 +403,13 @@ function usuarioDaConta(conta: ContaComCampanha, temFoto: boolean): UsuarioConta
 
 // O `usuario` de aluno, igual no login e no /auth/eu.
 function usuarioDoAluno(aluno: AlunoEncontrado, temFoto: boolean): UsuarioAluno {
-  const usuario: UsuarioAluno = {
+  return {
     id: aluno.AlunoID,
     nome: aluno.Nome,
     tipo: 'aluno',
     turmas: [{ id: aluno.classesprof.ClassID, nome: aluno.classesprof.NomeTurma ?? '', codigo: aluno.classesprof.Codigo }],
     temFoto,
   };
-  // Sem senha própria: entrou pela provisória e ainda não criou a dele.
-  if (aluno.SenhaHash === null) {
-    usuario.precisaTrocarSenha = true;
-  }
-  return usuario;
 }
 
 // Funções soltas: não dependem do banco nem do Nest.
@@ -586,28 +419,14 @@ function normalizarEmail(valor: unknown): string {
   return String(valor ?? '').trim().toLowerCase();
 }
 
-// O código como o professor escreveu na lousa: o aluno pode digitar com
-// espaço nas pontas ou minúsculo ("k7m2qx "). Maiúscula aqui só deixa o
-// valor na forma gravada; quem garante a comparação é a collation.
-function normalizarCodigo(valor: unknown): string {
-  return String(valor ?? '').trim().toUpperCase();
-}
-
 // O nome sem espaço nas pontas e com os espaços repetidos do meio reduzidos
-// a um — a forma em que a importação grava. "Ana  Pires" acha "Ana Pires".
+// a um — a forma em que o cadastro grava.
 function normalizarNome(valor: unknown): string {
   return String(valor ?? '').trim().replace(/\s+/g, ' ');
 }
 
-// Quem o corpo do login diz ser, decidido como no autenticar (codigo
-// presente = aluno). O nome vai também sem maiúscula e sem acento, como a
-// collation do banco compara: senão "ana pires" e "Ana Pires" seriam
-// contadores diferentes para a mesma aluna.
+// Quem o corpo do login diz ser: a chave do contador de senhas erradas.
 function identidadeDoLogin(corpo: CorpoDoLogin): string {
-  if (corpo?.codigo !== undefined) {
-    const nome = normalizarNome(corpo.nome).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-    return `aluno|${normalizarCodigo(corpo.codigo)}|${nome}`;
-  }
   return `conta|${normalizarEmail(corpo?.email)}`;
 }
 
@@ -621,8 +440,8 @@ async function senhaConfere(senha: string, hash: string | null): Promise<boolean
   return bcrypt.compare(senha, hash);
 }
 
-// Aluno desativado (Alunos.Ativo) ou turma arquivada (ClassesProf.Ativa):
-// 403, com o mesmo código CONTA_INATIVA que a tela já trata.
+// Matrícula desativada ou turma arquivada: 403, com o mesmo código
+// CONTA_INATIVA que a tela já trata.
 function exigirAlunoLiberado(aluno: AlunoEncontrado): void {
   if (aluno.classesprof.Ativa === false) {
     throw new ForbiddenException({ mensagem: 'Esta turma foi arquivada.', codigo: 'CONTA_INATIVA' });
@@ -636,12 +455,6 @@ function exigirAlunoLiberado(aluno: AlunoEncontrado): void {
 // { mensagem, codigo }. O Nest devolve o objeto passado tal como está.
 function credenciaisInvalidas(): UnauthorizedException {
   return new UnauthorizedException({ mensagem: 'Credenciais inválidas.', codigo: 'CREDENCIAIS' });
-}
-
-// O 401 da entrada do aluno (POST /auth/aluno): lá o nome já existe, então
-// dizer que o errado é a senha não entrega nada novo.
-function senhaIncorreta(): UnauthorizedException {
-  return new UnauthorizedException({ mensagem: 'Senha incorreta.', codigo: 'CREDENCIAIS' });
 }
 
 // As rotas de Configurações > Conta são só da conta (o aluno não tem e-mail nem nome próprio para trocar).
@@ -662,7 +475,6 @@ function soAluno(identidade: Identidade): string {
 function contaDesativada(): ForbiddenException {
   return new ForbiddenException({ mensagem: 'Conta desativada.', codigo: 'CONTA_INATIVA' });
 }
-
 
 function emailEmUso(): ConflictException {
   return new ConflictException({ mensagem: 'Este e-mail já tem conta.', codigo: 'EMAIL_EM_USO' });

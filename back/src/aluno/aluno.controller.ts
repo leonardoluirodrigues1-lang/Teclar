@@ -5,8 +5,8 @@
 // /aluno e o relatório individual em /turmas/:turmaId/meu-desempenho. Cada
 // rota escreve o caminho inteiro, para ficar à vista. O GuardaDoToken fica
 // na classe, como nos outros controllers.
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { GuardaDoToken, PermitidoSemSenha } from '../autenticacao/guarda-do-token.js';
+import { Controller, Get, Param, Req, UseGuards } from '@nestjs/common';
+import { GuardaDoToken } from '../autenticacao/guarda-do-token.js';
 import type { RequisicaoComIdentidade } from '../autenticacao/guarda-do-token.js';
 import type { Paginado } from '../relatorios/relatorios.service.js';
 import { AlunoService } from './aluno.service.js';
@@ -18,13 +18,6 @@ import type { ImagemDaCapa } from '../turmas/turmas.service.js';
 @UseGuards(GuardaDoToken)
 export class AlunoController {
   constructor(private readonly aluno: AlunoService) {}
-
-  @Post('aluno/senha')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @PermitidoSemSenha()
-  criarSenha(@Req() requisicao: RequisicaoComIdentidade, @Body() corpo: { novaSenha?: unknown }): Promise<void> {
-    return this.aluno.criarSenha(requisicao.identidade, corpo);
-  }
 
   @Get('aluno/historico')
   historico(@Req() requisicao: RequisicaoComIdentidade): Promise<Paginado<SessaoDoHistorico>> {

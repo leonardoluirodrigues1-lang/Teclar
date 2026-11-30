@@ -44,8 +44,9 @@ Precisa de Node.js 20+, MySQL e do VS Code com a extensão **Live Server**.
    `ALTER_v10_senha_provisoria.sql`; um criado antes da capa com imagem roda,
    uma vez, o `ALTER_v10_capa.sql`; um criado antes da foto de perfil roda,
    uma vez, o `ALTER_v10_foto.sql`; um criado antes das repetições por
-   atividade roda, uma vez, o `ALTER_v10_repeticoes.sql`; e um criado antes do
-   post da atividade roda, uma vez, o `ALTER_v10_posts.sql`. Não há
+   atividade roda, uma vez, o `ALTER_v10_repeticoes.sql`; um criado antes do
+   post da atividade roda, uma vez, o `ALTER_v10_posts.sql`; e um criado antes do código de acesso do aluno
+   roda, uma vez, o `ALTER_v10_codigo_de_acesso.sql`. Não há
    migração do v9: o banco antigo só tinha dados de teste/demonstração.
    **O deploy precisa ser recriado do zero com `DB_Teclar_v10.sql` +
    `npm run seed`.**
@@ -79,9 +80,8 @@ as contas criadas pelo cadastro ficam intactas (ver `back/README.md`).
 | Professor | `prof@teclar.dev` | `senha123` |
 | Solo | `leo@teclar.dev` | `senha123` |
 | Administradora | `ana@teclar.dev` | `senha123` |
-| Aluno | código `R8VD3K`, nome `Ana Pires` | `aluno2026` |
-| Aluno (primeiro acesso) | código `K7M2QX`, um nome novo | a que você criar: 6 a 20, com letra e número |
-| Aluno (esqueceu a senha) | código `K7M2QX`, nome `Davi Moreira` | `davi26` (provisória, uso único) |
+| Aluno | código de acesso `TECANA24` (Ana Pires, turma-2) | — |
+| Aluno (aguardando primeiro acesso) | código de acesso `TECDAV23` (Davi Moreira, turma-1) | — |
 
 A lista completa está em `back/README.md`.
 

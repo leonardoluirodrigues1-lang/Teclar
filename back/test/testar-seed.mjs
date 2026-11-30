@@ -93,9 +93,9 @@ async function retratoDaDemo() {
 }
 
 // A conta de verdade: o que ela vê, e o aluno dela entrando com a senha dele.
-async function retratoDaConta(email, turmaId, codigo) {
+async function retratoDaConta(email, turmaId, codigoDaRita) {
   const token = await entrar(email);
-  const aluno = await exigir('login do aluno da conta', chamar('POST', '/auth/login', { codigo, nome: 'Rita Real', senha: 'rita2026' }));
+  const aluno = await exigir('login do aluno da conta', chamar('POST', '/auth/aluno', { codigo: codigoDaRita }));
   return {
     eu: await exigir('auth/eu', chamar('GET', '/auth/eu', null, token)),
     turmas: await exigir('turmas da conta', chamar('GET', '/turmas', null, token)),
@@ -124,11 +124,11 @@ const igualPeloDia = (a, b) => peloDia(a) === peloDia(b);
 seed();
 const demoOriginal = await retratoDaDemo();
 confere('a demo do seed tem as turmas do prof', demoOriginal.turmas.some((t) => t.id === 'turma-1'));
-// Os alunos da demo já têm senha: a Júlia (que antes esperava o professor) entra.
-await exigir('Júlia entra com a senha da demo', chamar('POST', '/auth/aluno', { codigo: 'H3ZT6B', nome: 'Júlia Campos', senha: 'aluno2026' }));
+// Os alunos da demo têm códigos fixos: a Júlia entra com o dela.
+await exigir('Júlia entra com o código da demo', chamar('POST', '/auth/aluno', { codigo: 'TECJUC26' }));
 // A Ana da demonstração (turma-2) treinou nos 3 dias até ontem: vê a própria estrela de 3+ dias.
 {
-  const ana = await exigir('a Ana da turma-2 entra', chamar('POST', '/auth/login', { codigo: 'R8VD3K', nome: 'Ana Pires', senha: 'aluno2026' }));
+  const ana = await exigir('a Ana da turma-2 entra', chamar('POST', '/auth/aluno', { codigo: 'TECANA24' }));
   const ranking = await exigir('ranking da turma-2', chamar('GET', '/turmas/turma-2/ranking', undefined, ana.token));
   const linha = ranking.find((l) => l.voce);
   confere('a Ana da turma-2 tem 3 dias seguidos (ontem, anteontem e o dia antes) e segue em 7º', linha.diasSeguidos === 3 && linha.posicao === 7);
@@ -147,9 +147,9 @@ const exercicio = await exigir(
   chamar('POST', '/exercicios', { titulo: 'Real', texto: 'O rato roeu a roupa do rei de Roma e a rainha riu.', dificuldade: 'facil', tempoLimiteSegundos: 0 }, real),
 );
 await exigir('atribuição', chamar('POST', `/turmas/${turma.id}/atribuicoes`, { exercicioIds: [exercicio.id] }, real));
-// O aluno se matricula sozinho, com o código da turma (o fluxo de hoje).
-await exigir('primeiro acesso do aluno', chamar('POST', '/auth/aluno', { codigo: turma.codigo, nome: 'Rita Real', senha: 'rita2026' }));
-const aluno = (await exigir('login do aluno', chamar('POST', '/auth/login', { codigo: turma.codigo, nome: 'Rita Real', senha: 'rita2026' }))).token;
+// O professor importa a Rita, e ela entra com o código da matrícula (o fluxo de hoje).
+const rita = (await exigir('importar a Rita', chamar('POST', `/turmas/${turma.id}/alunos/importar`, { nomes: ['Rita Real'] }, real))).adicionados[0];
+const aluno = (await exigir('primeiro acesso do aluno', chamar('POST', '/auth/aluno', { codigo: rita.codigo }))).token;
 await exigir('sessão escola', chamar('POST', '/sessoes', { ...MEDIDAS, exercicio_id: exercicio.id, turma_id: turma.id }, aluno));
 await exigir('campanha Solo da conta', chamar('POST', '/solo/campanha', null, real));
 const licao = (await exigir('missões', chamar('GET', '/solo/missoes', null, real)))[0];
@@ -157,7 +157,7 @@ await exigir('sessão Solo da conta', chamar('POST', '/solo/sessoes', { ...MEDID
 // Uma lição do sistema copiada para a biblioteca da conta: o seed atualiza
 // as lições no lugar e não toca na cópia (que é dela, em ExerciciosProf).
 const copiaReal = (await exigir('cópia de exercício do sistema', chamar('POST', `/exercicios/sistema/${licao.exerciseId}/copiar`, null, real))).exercicio;
-const contaAntes = await retratoDaConta(email, turma.id, turma.codigo);
+const contaAntes = await retratoDaConta(email, turma.id, rita.codigo);
 confere('preparo: a conta tem turma, aluno, atribuição, sessão escola e sessão Solo',
   contaAntes.alunos.length === 1 && contaAntes.atribuicoes.length === 1 && contaAntes.historicoDoAluno.total === 1 && contaAntes.historicoSolo.total === 1);
 
@@ -180,7 +180,7 @@ confere('preparo: a demo mudou', !igualPeloDia(await retratoDaDemo(), demoOrigin
 
 for (const vez of ['1º', '2º']) {
   seed();
-  const conta = await retratoDaConta(email, turma.id, turma.codigo);
+  const conta = await retratoDaConta(email, turma.id, rita.codigo);
   confere(`${vez} seed: a conta do cadastro continua igual (turma, aluno, atribuição, exercício)`,
     igual(conta.turmas, contaAntes.turmas) && igual(conta.alunos, contaAntes.alunos) && igual(conta.atribuicoes, contaAntes.atribuicoes) && igual(conta.exercicios, contaAntes.exercicios));
   confere(`${vez} seed: as sessões da conta continuam (escola e Solo) e o aluno entra com a senha dele`,

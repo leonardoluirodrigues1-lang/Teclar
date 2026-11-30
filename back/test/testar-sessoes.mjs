@@ -55,14 +55,10 @@ function ehErro(resposta, status, codigo) {
   return resposta.status === status && resposta.corpo?.codigo === codigo;
 }
 
+// Conta entra por e-mail (POST /auth/login); aluno, só com o código de acesso (POST /auth/aluno).
 async function entrar(credenciais) {
-  const r = await chamar('POST', '/auth/login', credenciais);
+  const r = await chamar('POST', credenciais.email ? '/auth/login' : '/auth/aluno', credenciais);
   assert.equal(r.status, 200, `login de ${JSON.stringify(credenciais)}`);
-  // Entrou com a senha provisória: cria a dele, senão as rotas dão 403 TROCAR_SENHA.
-  if (r.corpo.usuario.precisaTrocarSenha) {
-    const criada = await chamar('POST', '/aluno/senha', { novaSenha: 'senha1234' }, r.corpo.token);
-    assert.equal(criada.status, 204, 'preparo: criar a senha depois da provisória');
-  }
   return r.corpo.token;
 }
 
@@ -91,9 +87,9 @@ const importadosA = await preparar('POST', `/turmas/${turmaA.id}/alunos/importar
 const importadosB = await preparar('POST', `/turmas/${turmaB.id}/alunos/importar`, { nomes: ['Aluno Três'] }, prof);
 const [alunoUm, alunoDois] = importadosA.adicionados;
 // Cada um entra com a senha provisória que a importação devolveu.
-const um = await entrar({ codigo: turmaA.codigo, nome: 'Aluno Um', senha: alunoUm.senhaProvisoria });
-const dois = await entrar({ codigo: turmaA.codigo, nome: 'Aluno Dois', senha: alunoDois.senhaProvisoria });
-const tres = await entrar({ codigo: turmaB.codigo, nome: 'Aluno Três', senha: importadosB.adicionados[0].senhaProvisoria });
+const um = await entrar({ codigo: alunoUm.codigo });
+const dois = await entrar({ codigo: alunoDois.codigo });
+const tres = await entrar({ codigo: importadosB.adicionados[0].codigo });
 
 // Um corpo válido; cada caso de erro muda um pedaço dele.
 const SESSAO = {
@@ -225,7 +221,7 @@ confere('registrar: sessão legítima curta (5 s, 72 PPM) passa', r.status === 2
 // que olha também as não concluídas. Num aluno novo, para o melhor dele
 // começar em zero.
 const [alunoQuatro] = (await preparar('POST', `/turmas/${turmaA.id}/alunos/importar`, { nomes: ['Aluno Quatro'] }, prof)).adicionados;
-const quatro = await entrar({ codigo: turmaA.codigo, nome: 'Aluno Quatro', senha: alunoQuatro.senhaProvisoria });
+const quatro = await entrar({ codigo: alunoQuatro.codigo });
 r = await chamar('POST', '/sessoes', { ...SESSAO, acertos: 20, erros: 0, tempo_gasto_segundos: 0, wpm: 250, concluida: false }, quatro);
 confere('registrar: abandonada sub-1 s com PPM 250 grava com PPM 0', r.status === 200 && r.corpo.wpm === 0 && r.corpo.recordePessoal === false);
 r = await chamar('GET', '/aluno/resumo', null, quatro);
@@ -316,7 +312,7 @@ for (const numero of [1, 2, 3, 4]) {
 const [o1, o2, o3, o4] = exerciciosOrdem;
 await preparar('POST', `/turmas/${turmaOrdem.id}/atribuicoes`, { exercicioIds: [o1.id, o2.id, o3.id, o4.id] }, prof);
 const [alunoOrdem] = (await preparar('POST', `/turmas/${turmaOrdem.id}/alunos/importar`, { nomes: ['Aluno Ordem'] }, prof)).adicionados;
-const ordem = await entrar({ codigo: turmaOrdem.codigo, nome: 'Aluno Ordem', senha: alunoOrdem.senhaProvisoria });
+const ordem = await entrar({ codigo: alunoOrdem.codigo });
 const noExercicio = (exercicio, concluida = true) => ({ ...SESSAO, exercicio_id: exercicio.id, turma_id: turmaOrdem.id, concluida });
 const abertosDaSala = async () => (await chamar('GET', `/aluno/salas/${turmaOrdem.id}`, null, ordem)).corpo.lista.filter((ex) => !ex.bloqueada).map((ex) => ex.id).join();
 

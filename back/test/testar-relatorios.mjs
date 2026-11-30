@@ -71,8 +71,9 @@ function ehErro(resposta, status, codigo) {
   return resposta.status === status && resposta.corpo?.codigo === codigo;
 }
 
+// Conta entra por e-mail (POST /auth/login); aluno, só com o código de acesso (POST /auth/aluno).
 async function entrar(credenciais) {
-  const r = await chamar('POST', '/auth/login', credenciais);
+  const r = await chamar('POST', credenciais.email ? '/auth/login' : '/auth/aluno', credenciais);
   assert.equal(r.status, 200, `login de ${JSON.stringify(credenciais)}`);
   return r.corpo.token;
 }
@@ -107,7 +108,7 @@ const banco = new BancoService();
 const agora = Date.now();
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const aluno = await entrar({ codigo: 'K7M2QX', nome: 'Ana Pires', senha: 'aluno2026' });
+const aluno = await entrar({ codigo: 'TECANA23' });
 
 // Preparo: a turma, quatro exercícios atribuídos e três alunos.
 //   ex1 com tempo limite (60 s), ex2 sem limite (0);

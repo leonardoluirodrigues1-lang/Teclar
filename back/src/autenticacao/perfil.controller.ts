@@ -1,5 +1,5 @@
 // As rotas de "eu mesmo" da página Configurações > Conta (Solo, professor e
-// aluno): nome, senha e foto da conta; senha e foto da matrícula do aluno. Só recebe e
+// aluno): nome, senha e foto da conta; foto da matrícula do aluno. Só recebe e
 // devolve: a regra está no AutenticacaoService, junto do login e do cadastro.
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Patch, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { GuardaDoToken } from './guarda-do-token.js';
@@ -27,14 +27,6 @@ export class PerfilController {
   @HttpCode(HttpStatus.NO_CONTENT)
   trocarSenhaDaConta(@Req() requisicao: RequisicaoComIdentidade, @Body() corpo: CorpoDaTrocaDeSenha): Promise<void> {
     return this.autenticacao.trocarSenhaDaConta(requisicao.identidade, corpo);
-  }
-
-  // PUT, e não o POST /aluno/senha: aquele é o "Crie sua senha" da
-  // provisória (sem senha atual) e continua recusando quem já tem senha.
-  @Put('aluno/senha')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  trocarSenhaDoAluno(@Req() requisicao: RequisicaoComIdentidade, @Body() corpo: CorpoDaTrocaDeSenha): Promise<void> {
-    return this.autenticacao.trocarSenhaDoAluno(requisicao.identidade, corpo);
   }
 
   // A foto de perfil, só a própria. O professor lê a dos alunos dele em

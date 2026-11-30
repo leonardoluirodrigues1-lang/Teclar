@@ -7,6 +7,7 @@
 // exercício que o professor nunca deu, e ela apareceria nos relatórios.
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { matriculaDoToken } from '../autenticacao/token.js';
 import type { Identidade } from '../autenticacao/token.js';
 import { BancoService } from '../banco/banco.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -75,13 +76,12 @@ export class SessoesService {
       });
     }
     recusarIdDePessoaNoCorpo(corpo);
-    const aluno = await this.alunoComSessaoValida(identidade.id);
+    const aluno = await this.alunoComSessaoValida(identidade);
     const exercicioId = idDoCorpo(corpo?.exercicio_id, 'exercicio_id');
     const turmaId = idDoCorpo(corpo?.turma_id, 'turma_id');
     const medidas = validarMedidas(corpo);
 
-    // turma_id tem de ser a turma da matrícula do token (alunosturmas.ClassID):
-    // cada AlunoID tem uma matrícula só. A FK composta (ClassID, AlunoID) também recusa. Turma de outro é 404, não 403.
+    // turma_id tem de ser a turma da matrícula do token (alunosturmas.ClassID). A FK composta (ClassID, AlunoID) também recusa. Turma de outro é 404, não 403.
     if (turmaId !== aluno.ClassID) {
       throw naoEncontrado('Exercício não encontrado nesta turma.');
     }
@@ -166,9 +166,9 @@ export class SessoesService {
   // ou turma arquivada depois do login: a assinatura do token confere, mas
   // a sessão acabou. É o mesmo 401 do GET /auth/eu, para a tela voltar ao
   // login — e lá ele recebe o motivo de verdade (403 "turma arquivada").
-  private async alunoComSessaoValida(alunoId: string) {
+  private async alunoComSessaoValida(identidade: Identidade) {
     const aluno = await this.banco.alunosturmas.findUnique({
-      where: { AlunoID: alunoId },
+      where: matriculaDoToken(identidade),
       include: { classesprof: { select: { Ativa: true } } },
     });
     if (!aluno || aluno.Ativo === false || aluno.classesprof.Ativa === false) {

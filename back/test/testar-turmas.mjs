@@ -75,7 +75,7 @@ const loginProf = await chamar('POST', '/auth/login', { email: 'prof@teclar.dev'
 confere('login do professor de teste (u-2)', loginProf.status === 200);
 const prof = loginProf.corpo.token;
 
-const loginAluno = await chamar('POST', '/auth/login', { codigo: 'K7M2QX', nome: 'Ana Pires', senha: 'aluno2026' });
+const loginAluno = await chamar('POST', '/auth/aluno', { codigo: 'TECANA23' });
 confere('login do aluno de teste', loginAluno.status === 200);
 const aluno = loginAluno.corpo.token;
 
@@ -293,15 +293,13 @@ const importadosDetalhada = (
   await chamar('POST', `/turmas/${detalhada.id}/alunos/importar`, { nomes: ['Lia Souza', 'Rui Lopes', 'Caio Prado', 'Bia Melo'] }, prof)
 ).corpo.adicionados;
 
-// O aluno entra com a provisória da importação (uso único: o token fica
+// O aluno entra com o código que a importação devolveu (o token fica
 // guardado para a segunda sessão) e treina pela rota.
 const tokensDetalhada = {};
 async function treinar(nome, wpm, concluida) {
   if (!tokensDetalhada[nome]) {
-    const senha = importadosDetalhada.find((a) => a.nome === nome).senhaProvisoria;
-    tokensDetalhada[nome] = (await chamar('POST', '/auth/login', { codigo: detalhada.codigo, nome, senha })).corpo.token;
-    // Sem criar a senha, as rotas dão 403 TROCAR_SENHA.
-    await chamar('POST', '/aluno/senha', { novaSenha: 'senha1234' }, tokensDetalhada[nome]);
+    const { codigo } = importadosDetalhada.find((a) => a.nome === nome);
+    tokensDetalhada[nome] = (await chamar('POST', '/auth/aluno', { codigo })).corpo.token;
   }
   const login = { corpo: { token: tokensDetalhada[nome] } };
   const sessao = {

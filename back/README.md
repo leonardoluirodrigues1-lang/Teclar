@@ -12,8 +12,8 @@ biblioteca de exercícios (o `DELETE /exercicios/:id` arquiva, não apaga) e as
 duas dos exercícios do sistema (`GET /exercicios/sistema` e
 `POST /exercicios/sistema/:id/copiar`);
 as duas de sessões; as quatro de relatórios; as seis do próprio aluno
-(histórico, resumo, salas, sala, meu desempenho e o ranking); as nove de
-Configurações > Conta (`PATCH /conta`, `POST /conta/senha`, `PUT /aluno/senha` e
+(histórico, resumo, salas, sala, meu desempenho e o ranking); as oito de
+Configurações > Conta (`PATCH /conta`, `POST /conta/senha` e
 PUT/GET/DELETE de `/conta/foto` e `/aluno/foto`, em
 `src/autenticacao/perfil.controller.ts`), mais `GET /turmas/:id/alunos/:alunoId/foto`
 (o professor lê a foto dos alunos dele); e as seis de
@@ -98,6 +98,10 @@ criado pelo `DB_Teclar_v10.sql` (na raiz do repositório).
 - **`teclardb_v10` já criado antes do post da atividade:** rode uma vez o
   `ALTER_v10_posts.sql` (as tabelas `atribuicoesposts`, `atribuicoeslinks` e
   `atribuicoesanexos`), depois do de repetições.
+- **`teclardb_v10` já criado antes do código de acesso do aluno:** rode uma
+  vez o `ALTER_v10_codigo_de_acesso.sql` (em `alunosturmas`: `TokenHash`,
+  `PrimeiroAcesso`, `ProfessorID`, `Data_Cadastro` vira `DataMatricula`, e o
+  mesmo aluno pode estar em mais de uma turma), depois dos outros.
 - **Banco v9 (`teclardb`):** não há migração. Ele só tinha dados de
   teste/demonstração; o deploy deve ser **recriado do zero** com
   `DB_Teclar_v10.sql` + `npm run seed`.
@@ -162,23 +166,24 @@ Contas (login por e-mail):
 | `leo@teclar.dev` | `senha123` | Solo: tem a campanha `camp-1` (nível 1, 0 XP) |
 | `ana@teclar.dev` | `senha123` | Sem campanha e sem turma (os estados vazios); a **única administradora** (`Users.Administrador`): só ela usa as rotas de escrita de categorias e parâmetros |
 
-Alunos (login "Sou aluno": código da turma + nome + senha). O aluno é
-**por matrícula** (banco v10, tabela `alunosturmas`): **matrícula = login**.
-Não tem RP nem conta, e o mesmo nome em duas turmas são duas matrículas,
-cada uma com a sua senha e o seu histórico (zerar uma não afeta a outra). Código
-e nome não diferenciam maiúscula nem acento ("ana pires" entra).
+Alunos (login "Sou aluno": só o **código de acesso** da matrícula). O aluno
+é **por matrícula** (banco v10, tabela `alunosturmas`): cada matrícula tem o
+seu código, e o código diz quem entra e em qual turma. O mesmo nome em duas
+turmas são duas matrículas, cada uma com o seu código e o seu histórico.
+O código não diferencia maiúscula e ignora espaço e hífen ("tecana24" entra).
 
-| Código | Nome | Senha | Situação |
-| --- | --- | --- | --- |
-| `R8VD3K` | Ana Pires | `aluno2026` | Turma-2: o aluno de teste (3 sessões, nos 3 dias até ontem: 3 dias seguidos e a estrela "Mandou bem!") |
-| `K7M2QX` | Ana Pires | `aluno2026` | Turma-1: **outra** Ana, outro histórico (2 sessões) |
-| `D6YG2S` | Ana Pires | `aluno2026` | Turma-5 (de leo): a terceira Ana |
-| `K7M2QX` | Davi Moreira | `davi26` (senha provisória) | **Esqueceu a senha**: o professor gerou a provisória; entra com ela e cai em "Crie sua senha". Uso único: para repetir a demo, rode `npm run seed` de novo (ou gere outra provisória na turma) |
-| `K7M2QX` | qualquer nome novo (ex.: `Rafa Lima`) | a que você criar (6 a 20, letra e número, ex.: `rex2015`) | **Primeiro acesso**: o aluno se matricula sozinho e entra |
+| Código de acesso | Aluno | Situação |
+| --- | --- | --- |
+| `TECANA24` | Ana Pires (turma-2) | O aluno de teste (3 sessões, nos 3 dias até ontem: 3 dias seguidos e a estrela "Mandou bem!") |
+| `TECANA23` | Ana Pires (turma-1) | **Outra** Ana, outro histórico (2 sessões) |
+| `TECANA25` | Ana Pires (turma-5, de leo) | A terceira Ana |
+| `TECDAV23` | Davi Moreira (turma-1) | **Aguardando primeiro acesso** até entrar |
 
-Os outros alunos (Caio, Marina, Helena, os colegas do ranking da turma-2,
-Igor, Júlia) também entram com `aluno2026`. A turma-8 (`P4WN8R`) está arquivada e
-não tem alunos. Para ver o 403 de turma arquivada:
+Os outros: turma-1 Caio `TECCAF23` e Marina `TECMAR23`; turma-2 Helena
+`TECHER24`, Bruno `TECBRU24`, Carla `TECCAR24`, Diego `TECDRA24`, Elisa
+`TECEPR24`, Fábio `TECFAB24` e Gabriela `TECGAB24`; turma-4 Igor `TECBAT26`
+e Júlia `TECJUC26`. A turma-8 (`P4WN8R`) está arquivada e não tem alunos.
+Para ver o 403 de turma arquivada:
 `UPDATE ClassesProf SET Ativa = FALSE WHERE Codigo = 'D6YG2S';` e rode o
 seed de novo para voltar.
 
@@ -242,12 +247,11 @@ npx prisma studio
 
 Três limites, todos por IP e na **memória do processo**:
 
-- senhas erradas no login e na entrada do aluno: 5 no minuto por IP + quem
-  tenta entrar, e a 6ª dá 429 (`src/autenticacao/tentativas-de-login.ts`);
-- códigos de turma que não existem (`GET /auth/turmas/:codigo` e
-  `POST /auth/aluno`): 20 no minuto por IP, e o resto do minuto dá 429 com
-  "Muitos códigos errados seguidos..." (20, e não 5: a turma inteira sai
-  pelo mesmo IP da escola);
+- senhas erradas no login: 5 no minuto por IP + quem tenta entrar, e a 6ª
+  dá 429 (`src/autenticacao/tentativas-de-login.ts`);
+- códigos de acesso errados (`POST /auth/aluno`): 20 no minuto por IP, e o
+  resto do minuto dá 429 com "Muitos códigos errados seguidos..." (20, e não
+  5: a turma inteira sai pelo mesmo IP da escola);
 - o geral do `@nestjs/throttler`: 1000 pedidos no minuto por IP
   (`src/limite-de-tentativas.ts`).
 
@@ -290,13 +294,10 @@ O Swagger diz só a regra de cada rota. O porquê fica aqui.
 
 - `tipo` vem da tabela em que o back autenticou, nunca do que a tela
   mandou.
-- Código, nome ou senha errados dão o mesmo 401 para o login não virar um
-  jeito de descobrir quem está em qual turma.
-- A comparação do nome sem maiúscula e acento é a collation do banco
-  ("ana pires" acha "Ana Pires"), a mesma do UNIQUE (ClassID, Nome).
-- A senha do aluno vai de 6 a 20 caracteres, com pelo menos uma letra e um
-  número; a tela mostra a dica e um medidor fraca/boa/forte. A senha de
-  conta (8+, letra e número, sem espaço nas pontas) é do `POST /auth/cadastro`.
+- E-mail ou senha errados dão o mesmo 401 para o login não virar um jeito
+  de descobrir quem tem conta.
+- A senha de conta (8+, letra e número, sem espaço nas pontas) é do
+  `POST /auth/cadastro`. O aluno não tem senha: entra pelo código.
 - O login apara as pontas da senha porque senha colada costuma trazer um
   espaço ou uma quebra de linha no fim. Isso só é seguro porque nenhuma
   senha válida tem espaço nas pontas: por isso o cadastro recusa esse caso
@@ -304,38 +305,32 @@ O Swagger diz só a regra de cada rota. O porquê fica aqui.
   com `"abc12345 "` nunca mais entraria.
 - Conta não tem entrada de aluno: o aluno entra pela turma (abaixo).
 
-**Aluno, turma e código: o fluxo de entrada**
+**Aluno e código de acesso: o fluxo de entrada**
 
-1. O professor passa o código da turma para a sala (está no topo da turma
-   e na aba Alunos). Ele não cadastra ninguém.
-2. Passo 1 da tela: o aluno digita o código; `GET /auth/turmas/:codigo`
-   devolve o nome da turma (404 `TURMA_NAO_ENCONTRADA`, 403
-   `TURMA_ARQUIVADA`).
-3. Passo 2: nome completo + senha em `POST /auth/aluno`. Nome que ainda não
-   está na turma é o **primeiro acesso**: o ID em `alunos` e a matrícula em
-   `alunosturmas` nascem numa transação, com o bcrypt da senha que ele
-   escolheu. Nome que já está é login normal; senha errada dá 401 "Senha
-   incorreta." (a tela completa: "Se esqueceu, peça ao professor uma senha
-   provisória."). Dois aparelhos com o mesmo nome ao mesmo tempo: o UNIQUE
-   (ClassID, Nome) recusa o segundo com 409 `NOME_EM_USO` ("use também seu
-   sobrenome"). Mesmo limite de senhas erradas do login (a mesma contagem).
+1. O professor importa a lista da turma (CSV) em
+   `POST /turmas/:id/alunos/importar`. Cada nome novo vira matrícula
+   "Aguardando primeiro acesso" (`PrimeiroAcesso` NULL), com o
+   `ProfessorID` de quem importou (a FK confere o par em
+   `professoresturmas`) e um código de acesso individual: 8 letras e
+   números sem I, L, O, 0 e 1, sorteados no servidor. O banco guarda só o
+   SHA-256 (`TokenHash`, UNIQUE); o código em texto sai só nesta resposta.
+   Reimportar a mesma lista não duplica nada: quem já estava fica com a
+   matrícula, o código e o histórico.
+2. O aluno digita o código em `POST /auth/aluno`. O back acha a matrícula
+   pelo hash, confere matrícula ativa e turma não arquivada (403
+   `CONTA_INATIVA`), grava `PrimeiroAcesso` na primeira vez e devolve o
+   token, que leva o aluno E a turma. Código errado: 401 `CREDENCIAIS`. O
+   código vale para os próximos acessos.
+3. Perdeu o código, ou ele foi para a pessoa errada: o professor emite
+   outro em `POST /turmas/:id/alunos/:alunoId/codigo`. O anterior deixa de
+   valer na hora; a matrícula e o histórico ficam. A mesma rota emite o
+   primeiro código dos alunos de antes do código de acesso.
+4. Token de aluno emitido antes do código de acesso (sem a turma) dá 401:
+   o aluno entra de novo com o código.
 
-- Quem esqueceu a senha recebe do professor uma **senha provisória**
-  (6 letras e números, bcrypt em `SenhaProvisoriaHash`, validade de 7 dias
-  em `SenhaProvisoriaExpira`), mostrada em texto uma vez só. O login com ela
-  a apaga (uso único) e responde `usuario.precisaTrocarSenha: true`; o
-  aluno cria a dele em `POST /aluno/senha`.
-- `POST /turmas/:id/alunos/importar` ficou **obsoleta**: continua no back
-  (as suítes ainda a usam para montar turmas de teste), sem tela.
-- O aluno não tem e-mail, então não existe "esqueci minha senha"
-  automático. Quem desbloqueia é o professor, em
-  `POST /turmas/:id/alunos/:alunoId/senha-provisoria`: a senha antiga deixa
-  de valer e sai uma provisória nova.
-- Banco já criado antes disso: rode `ALTER_v10_senha_provisoria.sql` (na
-  raiz) uma vez, antes do seed.
-- `POST /turmas/:id/codigo/novo` existe para o código que vaza (foto da
-  lousa no grupo errado). O código só diz qual é a turma, por isso as senhas
-  continuam valendo.
+- `POST /turmas/:id/codigo/novo` troca o código da TURMA (o que aparece em
+  Configurações); ele não abre login nenhum, e os códigos de acesso dos
+  alunos continuam valendo.
 - O código da turma não usa I, O, 0 e 1 porque eles se confundem ao ditar.
 - Turma é arquivada, nunca excluída: SessionsProf aponta para a turma com
   ON DELETE CASCADE, e apagar a turma apagaria o histórico de treino de
@@ -456,7 +451,7 @@ O Swagger diz só a regra de cada rota. O porquê fica aqui.
 | `src/autenticacao/` | O login, o token, o guard e as regras de identidade do professor (`professor-do-token.ts`) |
 | `src/turmas/` | As rotas de turma do professor (listar, criar, detalhe, PATCH, código novo) e o `turmaDaConta` que alunos e atribuições usam |
 | `src/atribuicoes/` | Qual exercício foi dado a qual turma (`/turmas/:id/atribuicoes`) |
-| `src/alunos/` | A lista de alunos de uma turma: importar, remover, zerar senha, desempenho |
+| `src/alunos/` | A lista de alunos de uma turma: importar, remover, emitir código de acesso, desempenho |
 | `src/exercicios/` | A biblioteca de exercícios do professor |
 | `src/sessoes/` | Gravar e reler sessão; e o que as outras rotas reaproveitam: a forma da sessão e as médias (`sessao-escola.ts`), a conferência do pacote do motor (`medidas-da-sessao.ts`), os dias seguidos (`dias-seguidos.ts`) e a liberação em ordem (`liberacao.ts`) |
 | `src/relatorios/` | Os quatro relatórios do professor |

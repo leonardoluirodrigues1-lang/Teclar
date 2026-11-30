@@ -71,14 +71,10 @@ function ehErro(resposta, status, codigo) {
   return resposta.status === status && resposta.corpo?.codigo === codigo;
 }
 
+// Conta entra por e-mail (POST /auth/login); aluno, só com o código de acesso (POST /auth/aluno).
 async function entrar(credenciais) {
-  const r = await chamar('POST', '/auth/login', credenciais);
+  const r = await chamar('POST', credenciais.email ? '/auth/login' : '/auth/aluno', credenciais);
   assert.equal(r.status, 200, `login de ${JSON.stringify(credenciais)}`);
-  // Entrou com a senha provisória: cria a dele, senão as rotas dão 403 TROCAR_SENHA.
-  if (r.corpo.usuario.precisaTrocarSenha) {
-    const criada = await chamar('POST', '/aluno/senha', { novaSenha: 'senha1234' }, r.corpo.token);
-    assert.equal(criada.status, 204, 'preparo: criar a senha depois da provisória');
-  }
   return r.corpo.token;
 }
 
@@ -123,7 +119,7 @@ const banco = new BancoService();
 const agora = Date.now();
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const anaDoSeed = await entrar({ codigo: 'K7M2QX', nome: 'Ana Pires', senha: 'aluno2026' });
+const anaDoSeed = await entrar({ codigo: 'TECANA23' });
 
 // Preparo: a turma, três exercícios (o 1º com tempo limite) e três alunos.
 const texto = 'Um texto qualquer com mais de vinte letras.';
@@ -162,9 +158,9 @@ await gravarSessao(rui, ex2, 50, 90, true, emBrasilia(5, 12));
 await gravarSessao(rui, ex2, 40, 80, true, emBrasilia(6, 12));
 
 // Cada um entra com a senha provisória que a importação devolveu.
-const tokenLia = await entrar({ codigo: turma.codigo, nome: 'Lia Souza', senha: lia.senhaProvisoria });
-const tokenRui = await entrar({ codigo: turma.codigo, nome: 'Rui Lopes', senha: rui.senhaProvisoria });
-const tokenBia = await entrar({ codigo: turma.codigo, nome: 'Bia Melo', senha: bia.senhaProvisoria });
+const tokenLia = await entrar({ codigo: lia.codigo });
+const tokenRui = await entrar({ codigo: rui.codigo });
+const tokenBia = await entrar({ codigo: bia.codigo });
 
 // ============================================================================
 // 401, 403 e 404
@@ -404,7 +400,7 @@ await banco.atribuicoesprof.update({
   data: { Data_Atribuicao: new Date(Date.now() + UM_DIA) },
 });
 const [ivo] = (await preparar('POST', `/turmas/${turmaDoEmpate.id}/alunos/importar`, { nomes: ['Ivo Teste'] }, prof)).adicionados;
-const tokenIvo = await entrar({ codigo: turmaDoEmpate.codigo, nome: 'Ivo Teste', senha: ivo.senhaProvisoria });
+const tokenIvo = await entrar({ codigo: ivo.codigo });
 
 const ordemEsperada = [exA.id, exB.id, exC.id, ex0.id];
 r = await chamar('GET', `/aluno/salas/${turmaDoEmpate.id}`, null, tokenIvo);

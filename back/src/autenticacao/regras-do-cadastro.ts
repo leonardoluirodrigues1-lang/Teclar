@@ -1,6 +1,6 @@
 // As regras dos campos do POST /auth/cadastro: nome, e-mail e a senha de
 // CONTA (Users), que é a regra forte. A senha de ALUNO é outra, mais
-// branda, e fica em senha-do-aluno.ts.
+// branda; desde o código de acesso o aluno nem tem senha.
 //
 // A mesma regra existe no front, em js/utils/validacao.ts (validarNome,
 // validarEmail, validarSenha), com os mesmos limites e as mesmas

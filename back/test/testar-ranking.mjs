@@ -70,14 +70,10 @@ function ehErro(resposta, status, codigo) {
   return resposta.status === status && resposta.corpo?.codigo === codigo;
 }
 
+// Conta entra por e-mail (POST /auth/login); aluno, só com o código de acesso (POST /auth/aluno).
 async function entrar(credenciais) {
-  const r = await chamar('POST', '/auth/login', credenciais);
+  const r = await chamar('POST', credenciais.email ? '/auth/login' : '/auth/aluno', credenciais);
   assert.equal(r.status, 200, `login de ${JSON.stringify(credenciais)}`);
-  // Entrou com a senha provisória: cria a dele, senão as rotas dão 403 TROCAR_SENHA.
-  if (r.corpo.usuario.precisaTrocarSenha) {
-    const criada = await chamar('POST', '/aluno/senha', { novaSenha: 'senha1234' }, r.corpo.token);
-    assert.equal(criada.status, 204, 'preparo: criar a senha depois da provisória');
-  }
   return r.corpo.token;
 }
 
@@ -108,7 +104,7 @@ const banco = new BancoService();
 const agora = Date.now();
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const anaDoSeed = await entrar({ codigo: 'K7M2QX', nome: 'Ana Pires', senha: 'aluno2026' });
+const anaDoSeed = await entrar({ codigo: 'TECANA23' });
 
 // Preparo: a turma, três exercícios atribuídos e seis alunos.
 const texto = 'Um texto qualquer com mais de vinte letras.';
@@ -147,7 +143,7 @@ await gravarSessao(ugo, ex1, 20, false, 1);
 // Cada um entra com a senha provisória que a importação devolveu.
 const tokens = {};
 for (const aluno of importados.adicionados) {
-  tokens[aluno.nome] = await entrar({ codigo: turma.codigo, nome: aluno.nome, senha: aluno.senhaProvisoria });
+  tokens[aluno.nome] = await entrar({ codigo: aluno.codigo });
 }
 const rota = `/turmas/${turma.id}/ranking`;
 
@@ -224,13 +220,13 @@ r = await chamar('GET', rota, null, tokens['Rita Alves']);
 confere('lição de exercício arquivado continua contando (Rita: 3 lições, 115)', r.corpo[0].licoes === 3 && r.corpo[0].pontos === 115);
 
 // Não há rota que desative aluno; o teste desliga a Sara no banco.
-await banco.alunosturmas.update({ where: { AlunoID: sara.id }, data: { Ativo: false } });
+await banco.alunosturmas.updateMany({ where: { AlunoID: sara.id }, data: { Ativo: false } });
 r = await chamar('GET', rota, null, tokens['Rita Alves']);
 confere(
   'aluno desativado sai do ranking (Ativo = TRUE é o do aluno)',
   r.corpo.length === 5 && !r.texto.includes('Sara') && r.corpo[1].nome === 'Xavier Faria' && r.corpo[3].nome === null,
 );
-await banco.alunosturmas.update({ where: { AlunoID: sara.id }, data: { Ativo: true } });
+await banco.alunosturmas.updateMany({ where: { AlunoID: sara.id }, data: { Ativo: true } });
 
 await banco.$disconnect();
 console.log(`\nTudo certo. Turma de teste criada: ${turma.id} (${turma.codigo})`);

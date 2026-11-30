@@ -60,8 +60,9 @@ function ehErro(resposta, status, codigo) {
   return resposta.status === status && resposta.corpo?.codigo === codigo;
 }
 
+// Conta entra por e-mail (POST /auth/login); aluno, só com o código de acesso (POST /auth/aluno).
 async function entrar(credenciais) {
-  const r = await chamar('POST', '/auth/login', credenciais);
+  const r = await chamar('POST', credenciais.email ? '/auth/login' : '/auth/aluno', credenciais);
   assert.equal(r.status, 200, `login de ${JSON.stringify(credenciais)}`);
   return r.corpo.token;
 }
@@ -77,7 +78,7 @@ const banco = new BancoService();
 const agora = Date.now();
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const aluno = await entrar({ codigo: 'K7M2QX', nome: 'Ana Pires', senha: 'aluno2026' });
+const aluno = await entrar({ codigo: 'TECANA23' });
 
 // Preparo: uma turma e três exercícios do professor u-2.
 let r = await chamar('POST', '/turmas', { nome: `Teste atribuições ${agora}`, semestre: 1 }, prof);
@@ -281,9 +282,9 @@ confere('repetições: POST com 3 grava 3', r.status === 200 && r.corpo.find((a)
 r = await chamar('GET', rota, null, prof);
 confere('repetições: o GET do professor mostra 3', r.corpo.find((a) => a.exercicioId === exR.id).repeticoes === 3);
 
-const { codigo } = (await chamar('GET', `/turmas/${turma.id}`, null, prof)).corpo;
-r = await chamar('POST', '/auth/aluno', { codigo, nome: 'Teo Lima', senha: 'teo2026' });
-assert.equal(r.status, 200, 'preparo: o Teo entra na turma de teste (primeiro acesso)');
+const { codigo } = (await chamar('POST', `/turmas/${turma.id}/alunos/importar`, { nomes: ['Teo Lima'] }, prof)).corpo.adicionados[0];
+r = await chamar('POST', '/auth/aluno', { codigo });
+assert.equal(r.status, 200, 'preparo: o Teo entra na turma de teste com o código da importação');
 const tokenLia = r.corpo.token;
 r = await chamar('GET', `/exercicios/${exR.id}?turma=${turma.id}`, null, tokenLia);
 confere(
