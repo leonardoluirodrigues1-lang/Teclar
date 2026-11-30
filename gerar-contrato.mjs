@@ -385,9 +385,9 @@ function lerCamposDaRota(rota, grupo) {
 // rota no back? Ponha a chave aqui e rode "npm run contrato".
 const ROTAS_IMPLEMENTADAS = [
   'auth.entrar',
+  'auth.entrarComCodigo',
   'conta.renomear',
   'conta.trocarSenha',
-  'escola.aluno.trocarSenha',
   'exercicios.sistema',
   'exercicios.copiarDoSistema',
   'conta.enviarFoto',
@@ -428,7 +428,7 @@ const ROTAS_IMPLEMENTADAS = [
   'alunos.daTurma',
   'alunos.importar',
   'alunos.remover',
-  'alunos.gerarSenhaProvisoria',
+  'alunos.emitirCodigo',
   'alunos.desempenho',
   'exercicios.listar',
   'exercicios.obter',
@@ -441,7 +441,6 @@ const ROTAS_IMPLEMENTADAS = [
   'relatorios.porAluno',
   'relatorios.porExercicio',
   'relatorios.sessoesDoAluno',
-  'escola.aluno.criarSenha',
   'escola.aluno.historico',
   'escola.aluno.resumo',
   'escola.aluno.salas',

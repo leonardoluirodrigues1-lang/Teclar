@@ -77,16 +77,18 @@ export const convencoes: Texto[] = [
 //   professoresturmas  (ClassID PK, ProfessorID): o dono da turma. É o único
 //                      lugar que diz de quem a turma é.
 //   alunos             só o ID: o id do aluno no token (sub).
-//   alunosturmas       a MATRÍCULA: (ClassID, AlunoID) com Nome, SenhaHash,
-//                      Data_Cadastro e Ativo. AlunoID é UNIQUE: um ID, uma turma.
+//   alunosturmas       a MATRÍCULA: (ClassID, AlunoID) com ProfessorID (FK no
+//                      par de professoresturmas), Nome, TokenHash (SHA-256 do
+//                      código de acesso), DataMatricula, PrimeiroAcesso e Ativo.
+//                      O mesmo AlunoID pode estar em turmas diferentes.
 //   sessionsprof       FK composta (ClassID, AlunoID) -> alunosturmas: a sessão
 //                      nunca cruza turmas.
 //
-// Matrícula = login. O professor cria a turma (o back gera o código) e sobe
-// a lista de nomes; cada nome vira um ID em alunos + uma matrícula com
-// SenhaHash NULL. O aluno entra com o código, o nome e a senha — no primeiro
-// acesso a senha é gravada, nos seguintes é conferida. A mesma criança em
-// duas turmas são duas matrículas, com senhas e históricos separados.
+// O professor importa a lista de nomes (CSV); cada nome novo vira um ID em
+// alunos + uma matrícula "Aguardando primeiro acesso" com o código de acesso
+// dela. O aluno entra só com esse código: ele diz quem é e qual é a turma. A
+// mesma criança em duas turmas são duas matrículas, com códigos e históricos
+// separados.
 
 // Colunas que ainda não existem no banco (o contrato já as usa).
 export const colunasPendentes: Texto[] = [];
@@ -119,80 +121,47 @@ export const pendencias: Texto[] = [];
 export const grupos: Grupo[] = [
   {
     nome: 'Autenticação',
-    intro: `Um login para as duas tabelas: Users entra por e-mail; alunosturmas (a matrícula) entra
-pelo código da turma, o nome e a senha (POST /auth/aluno, que também matricula no primeiro
-acesso). Todas menos GET /auth/eu são PÚBLICAS: nelas 401 quer dizer "credencial errada", não "sessão expirada".`,
+    intro: `Duas entradas: Users entra por e-mail e senha (POST /auth/login); alunosturmas (a matrícula)
+entra só com o código de acesso individual que o professor entregou (POST /auth/aluno).
+Todas menos GET /auth/eu são PÚBLICAS: nelas 401 quer dizer "credencial errada", não "sessão expirada".`,
     rotas: {
       'auth.entrar': {
         rota: 'POST /auth/login',
-        corpo: `Conta: { email, senha }. Aluno: { codigo, nome, senha } (Credenciais)
-  { "email": "prof@teclar.dev", "senha": "senha123" }
-  { "codigo": "K7M2QX", "nome": "Ana Pires", "senha": "aninha2026" }`,
-        resposta: `200 RespostaLogin — usuario.precisaTrocarSenha só vem (true) no aluno que entrou com a senha provisória
+        corpo: `Credenciais — só conta: { email, senha }
+  { "email": "prof@teclar.dev", "senha": "senha123" }`,
+        resposta: `200 RespostaLogin
   { "token": "eyJhbGciOi...",
     "usuario": { "id": "u-2", "nome": "Henrique Lima", "email": "prof@teclar.dev",
-                 "tipo": "conta", "campanhaAtiva": "camp-2" } }
-  Aluno: { "token": "...",
-           "usuario": { "id": "al-9f3k2", "nome": "Ana Pires", "tipo": "aluno",
-           "turmas": [{ "id": "turma-1", "nome": "9º Ano A — Manhã", "codigo": "K7M2QX" }],
-           "precisaTrocarSenha": true } }`,
-        erros: `401 CREDENCIAIS — e-mail ou senha errados; no aluno, código, nome ou senha errados (a mesma mensagem para tudo)
-  403 CONTA_INATIVA — a conta ou o aluno está desativado, ou a turma do aluno está arquivada
-  429 MUITAS_TENTATIVAS — 5 senhas erradas no mesmo minuto para a mesma pessoa, do mesmo IP: as próximas tentativas dela, até com a senha certa, até o minuto passar`,
+                 "tipo": "conta", "campanhaAtiva": "camp-2" } }`,
+        erros: `401 CREDENCIAIS — e-mail ou senha errados (a mesma mensagem para os dois)
+  403 CONTA_INATIVA — a conta está desativada
+  429 MUITAS_TENTATIVAS — 5 senhas erradas no mesmo minuto para o mesmo e-mail, do mesmo IP: as próximas tentativas, até com a senha certa, até o minuto passar`,
         identidade: `Pública. O token devolvido carrega o id e o tipo de quem entrou.`,
-        back: `\`tipo\` é a tabela em que autenticou: \`email\` busca em Users; \`codigo\`
-  busca em alunosturmas JOIN classesprof pelo Codigo e pelo Nome (código aparado e em maiúscula,
-  nome aparado com espaços internos reduzidos a um, sem distinguir
-  maiúscula e acento). Com SenhaHash, confere com ele. Sem SenhaHash, só a
-  senha provisória entra: confere com SenhaProvisoriaHash se SenhaProvisoriaExpira
-  ainda não passou e, se bate, APAGA a provisória (uso único) e responde com
-  usuario.precisaTrocarSenha: true. Sem hash nenhum, nenhuma senha entra.`,
-        nota: `Código, nome ou senha errados dão o mesmo 401. A senha é aparada nas
-  pontas antes de conferir o hash.
-  Limite de senhas erradas: conta só o 401 CREDENCIAIS, por IP + pessoa (o
-  e-mail; no aluno, o código da turma + o nome, sem distinguir maiúscula e
-  acento). Na 5ª falha em 1 minuto a pessoa fica bloqueada (429) até o
-  minuto da primeira falha passar; outro e-mail, ou um colega da mesma
-  turma no mesmo IP, entra normalmente. Login certo não conta e zera a
+        back: `Users pelo Email (aparado e minúsculo); confere a senha com o bcrypt de SenhaHash.`,
+        nota: `A senha é aparada nas pontas antes de conferir o hash. Limite de senhas
+  erradas: conta só o 401 CREDENCIAIS, por IP + e-mail. Na 5ª falha em 1 minuto
+  o e-mail fica bloqueado (429) até o minuto da primeira falha passar; outro
+  e-mail no mesmo IP entra normalmente. Login certo não conta e zera a
   contagem. Este 429 não traz Retry-After.`,
       },
-      'auth.turmaDoCodigo': {
-        rota: 'GET /auth/turmas/:codigo',
-        resposta: `200 TurmaDoCodigo — o nome da turma, para o aluno conferir que digitou o código certo
-  { "nome": "9º Ano A — Manhã" }`,
-        erros: `404 TURMA_NAO_ENCONTRADA — nenhuma turma com esse código
-  403 TURMA_ARQUIVADA — a turma existe, mas foi arquivada
-  429 MUITAS_TENTATIVAS — 20 códigos que não existem no mesmo minuto, deste IP ("Muitos códigos errados seguidos...")`,
-        identidade: `Pública. É o passo 1 da tela do aluno.`,
-        back: `classesprof pelo Codigo (aparado e em maiúscula). Só sai o NomeTurma. O código
-  que não existe soma num contador por IP (em memória, como o das senhas do login),
-  o mesmo do POST /auth/aluno; passou de 20 no minuto, 429 até o minuto passar,
-  mesmo com um código certo. Barra quem chuta códigos para achar turmas.`,
-      },
-      'auth.entrarNaTurma': {
+      'auth.entrarComCodigo': {
         rota: 'POST /auth/aluno',
-        corpo: `CredenciaisAluno — o código da turma, o nome completo e a senha
-  { "codigo": "K7M2QX", "nome": "Ana Pires", "senha": "aluno2026" }`,
-        resposta: `200 RespostaLogin — a sessão do aluno, como no login
+        corpo: `{ codigo } — o código de acesso individual da matrícula (8 letras e números; maiúscula, espaço e hífen não importam)
+  { "codigo": "AB12CD34" }`,
+        resposta: `200 RespostaLogin — a sessão do aluno, já na turma da matrícula
   { "token": "...", "usuario": { "id": "al-9f3k2", "nome": "Ana Pires", "tipo": "aluno",
-    "turmas": [{ "id": "turma-1", "nome": "9º Ano A — Manhã", "codigo": "K7M2QX" }] } }`,
-        erros: `400 DADOS_INVALIDOS — primeiro acesso com nome ou senha fora da regra (a mensagem diz qual)
-  401 CREDENCIAIS — o nome já está na turma e a senha não confere ("Senha incorreta.")
-  403 TURMA_ARQUIVADA — a turma foi arquivada
-  403 CONTA_INATIVA — o aluno foi desativado
-  404 TURMA_NAO_ENCONTRADA — nenhuma turma com esse código
-  409 NOME_EM_USO — outro aparelho matriculou o mesmo nome ao mesmo tempo
-  429 MUITAS_TENTATIVAS — o mesmo limite de senhas erradas do POST /auth/login (a mesma contagem), ou 20 códigos que não existem no minuto, deste IP`,
-        identidade: `Pública. É o passo 2 da tela do aluno, e a única entrada dele na turma.`,
-        back: `Procura o nome na turma como o login (sem distinguir maiúscula e acento,
-  espaços repetidos reduzidos a um). Achou: é login, com a mesma conferência
-  de senha e de provisória do POST /auth/login. Não achou: é o primeiro acesso —
-  confere o nome (2 a 150) e a senha (6 a 20 caracteres, com pelo menos uma letra e um número) e cria, numa
-  transação, o ID em alunos e a matrícula em alunosturmas com SenhaHash = bcrypt da
-  senha escolhida. O UNIQUE (ClassID, Nome) decide nomes iguais.`,
-        nota: `Aqui a resposta diz se o nome já está na turma (401 x primeiro acesso): é o
-  preço de o aluno se matricular sozinho. O POST /auth/login continua aceitando
-  { codigo, nome, senha } para quem já tem matrícula.`,
+    "turmas": [{ "id": "turma-1", "nome": "9º Ano A — Manhã", "codigo": "K7M2QX" }], "temFoto": false } }`,
+        erros: `401 CREDENCIAIS — o código não existe, ou o professor já emitiu outro no lugar dele
+  403 CONTA_INATIVA — a matrícula foi desativada, ou a turma foi arquivada
+  429 MUITAS_TENTATIVAS — 20 códigos errados no mesmo minuto, deste IP ("Muitos códigos errados seguidos...")`,
+        identidade: `Pública. É a única entrada do aluno. O token leva o aluno E a turma.`,
+        back: `alunosturmas pelo TokenHash = SHA-256 do código (o banco nunca guarda o código).
+  Confere matrícula ativa e turma não arquivada. No primeiro acesso grava
+  PrimeiroAcesso (a matrícula sai de "Aguardando primeiro acesso"). O código
+  continua valendo nos próximos acessos.`,
+        nota: `Os códigos errados somam num contador por IP (em memória, como o das senhas
+  do login); passou de 20 no minuto, 429 até o minuto passar, mesmo com um
+  código certo. Barra quem chuta códigos.`,
       },
       'auth.cadastrar': {
         rota: 'POST /auth/cadastro',
@@ -234,7 +203,7 @@ acesso). Todas menos GET /auth/eu são PÚBLICAS: nelas 401 quer dizer "credenci
     nome: 'Conta (Configurações)',
     intro: `A parte "Conta" da página Configurações do Solo e do professor: o nome e a
 senha da própria conta (Users). O id sai do token; token de aluno é 403
-TIPO_INVALIDO (o aluno troca a senha da matrícula em escola.aluno.trocarSenha).
+TIPO_INVALIDO (o aluno não tem senha: entra pelo código de acesso).
 A senha atual errada é 400, e não 401: o 401 derrubaria a sessão na tela.`,
     rotas: {
       'conta.renomear': {
@@ -470,7 +439,7 @@ existe, para não confirmar a quem tenta ids que ela existe.`,
   { "nome": "7º Ano C — Tarde", "ano": 2026, "semestre": 1 }`,
         resposta: `200 Turma — já na forma de um item de GET /turmas
   { "id": "turma-9", "codigo": "H3ZT6B", "professorId": "u-2", "nome": "7º Ano C — Tarde",
-    "totalAlunos": 0, "totalExercicios": 0, "periodo": "2026 · 1º semestre",
+    "totalAlunos": 0, "totalExercicios": 0, "periodo": "2026 · 1º semestre", "ano": 2026,
     "ativa": true, "dataCriacao": "2026-10-03" }`,
         erros: `400 DADOS_INVALIDOS — nome fora de 3 a 100 caracteres ou com caracteres de controle, ano que não é inteiro, semestre ausente ou diferente de 1 e 2, ou o corpo traz professorId (o professor sai do token)
   409 TURMA_DUPLICADA — a conta já tem uma turma ATIVA com esse nome (sem diferenciar maiúscula)
@@ -479,7 +448,8 @@ existe, para não confirmar a quem tenta ids que ela existe.`,
   nunca ignorado: ignorar faria quem mandou achar que escolheu o professor.`,
         back: `Nasce com Ativa = true e código de 6 caracteres de A-Z e 2-9, sem I, O, 0
   e 1, único (ClassesProf.Codigo é UNIQUE). Grava ano e semestre em
-  ClassesProf.Ano e Semestre (NULL quando não vêm) e monta \`periodo\` com eles.`,
+  ClassesProf.Ano e Semestre (NULL quando não vêm) e monta \`periodo\` com eles. \`ano\` vem à parte
+  (sem ele quando NULL): a importação por CSV confere as linhas por ele.`,
         nota: `Sem ano e semestre, a turma vem sem \`periodo\`. O nome só é único entre as
   turmas ATIVAS da conta (a mesma regra de Categorias): turma arquivada não
   bloqueia o nome, e o professor recria "9º Ano A — Manhã" no ano seguinte.`,
@@ -717,54 +687,55 @@ da matrícula (alunosturmas.AlunoID), porque é sobre ELE que a ação é — n�
 pede, que continua saindo do token. Aluno de outra turma, mesmo da
 mesma conta, é 404 aqui: o :alunoId só vale dentro do :id.
 
-O aluno não tem e-mail, então não existe "esqueci minha senha"
-automático: quem desbloqueia é o professor (gerarSenhaProvisoria). O
-professor não cadastra mais ninguém: o aluno entra sozinho com o código
-da turma (POST /auth/aluno). O importar ficou OBSOLETO: existe no back,
-sem tela.`,
+O professor cadastra os alunos importando a lista (CSV, no "Criar turma" ou
+na aba Alunos). Cada matrícula nova ganha um código de acesso individual,
+que só aparece na resposta de quem o emitiu. Perdeu o código, ou ele foi
+para a pessoa errada: o professor emite outro (emitirCodigo), e o anterior
+deixa de valer.`,
     rotas: {
       'alunos.daTurma': {
         rota: 'GET /turmas/:id/alunos',
         resposta: `200 Aluno[] — os alunos da turma, na ordem alfabética do nome
   [{ "id": "al-9f3k2", "nome": "Ana Pires", "entrouEm": "2026-02-01",
-     "senhaDefinida": true, "totalSessoes": 12, "wpmMedio": 39, "precisaoMedia": 91,
-     "ultimaAtividade": "2026-10-03T12:00:00.000Z" },
+     "aguardandoPrimeiroAcesso": false, "temCodigo": true, "totalSessoes": 12, "wpmMedio": 39,
+     "precisaoMedia": 91, "ultimaAtividade": "2026-10-03T12:00:00.000Z", "temFoto": false },
    { "id": "al-2m8qd", "nome": "Davi Moreira", "entrouEm": "2026-02-24",
-     "senhaDefinida": false, "provisoriaAte": "2026-10-12T15:00:00.000Z", "totalSessoes": 0,
-     "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null }]`,
+     "aguardandoPrimeiroAcesso": true, "temCodigo": true, "totalSessoes": 0,
+     "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null, "temFoto": false }]`,
         erros: `404 NAO_ENCONTRADO — turma inexistente ou de outra conta`,
         identidade: `O token: a turma tem de ser da conta.`,
-        back: `alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = alunosturmas.Data_Cadastro,
-  senhaDefinida = SenhaHash IS NOT NULL; provisoriaAte = SenhaProvisoriaExpira se não há
-  SenhaHash e a provisória ainda vale, senão null. Agregados prontos, null (nunca 0)
-  para quem nunca treinou; a senha nunca sai.`,
+        back: `alunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula,
+  aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL.
+  Agregados prontos, null (nunca 0) para quem nunca treinou; o código nunca sai.`,
       },
       'alunos.importar': {
         rota: 'POST /turmas/:id/alunos/importar',
-        corpo: `OBSOLETA (nenhuma tela chama; o aluno entra por POST /auth/aluno). { nomes } — a lista inteira numa requisição
+        corpo: `{ nomes } — os nomes que o professor confirmou na prévia do CSV, numa requisição só
   { "nomes": ["Ana Pires", "Bruno Sato", "ana  pires", "", "Carla Nunes"] }`,
-        resposta: `200 ResultadoImportacao — cada nome cai numa das três listas
+        resposta: `200 ResultadoImportacao — cada nome cai numa das três listas; os novos com o código
   { "adicionados": [{ "id": "al-7c1pz", "nome": "Bruno Sato", "entrouEm": "2026-10-05",
-      "senhaDefinida": false, "provisoriaAte": "2026-10-12T15:00:00.000Z", "totalSessoes": 0,
-      "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null,
-      "senhaProvisoria": "k7m2qx", "expiraEm": "2026-10-12T15:00:00.000Z" }],
+      "aguardandoPrimeiroAcesso": true, "temCodigo": true, "totalSessoes": 0,
+      "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null, "temFoto": false,
+      "codigo": "AB12CD34" }],
     "jaEstavam": ["Ana Pires"],
     "falhas": [{ "nome": "ana  pires", "motivo": "Nome repetido na lista." },
                { "nome": "", "motivo": "Nome vazio." }] }`,
         erros: `400 DADOS_INVALIDOS — \`nomes\` não é uma lista, tem mais de 500 itens, ou o corpo traz professorId
   404 NAO_ENCONTRADO — turma inexistente ou de outra conta`,
-        identidade: `O token: a turma tem de ser da conta.`,
+        identidade: `O token: a turma tem de ser da conta, e o ProfessorID da matrícula é o do token.`,
         back: `Cada nome é aparado, com espaços internos reduzidos a um, e cai em falhas
   (vazio, item que não é texto, fora de 2 a 150 caracteres, com caracteres
   de controle, ou "Nome repetido na lista."), em
-  jaEstavam (já na turma, sem distinguir maiúscula e acento) ou vira linha
-  nova: um ID em alunos e a matrícula em alunosturmas com SenhaHash NULL e uma senha provisória
-  (bcrypt em SenhaProvisoriaHash, validade de 7 dias), na mesma transação. A provisória em texto
-  vai só nesta resposta (senhaProvisoria, expiraEm). Importação parcial é permitida, e a
-  rota pode ser chamada de novo com a lista completa.`,
-        nota: `OBSOLETA desde a entrada do aluno pelo código (POST /auth/aluno): fica no back,
-  sem uso nas telas, e pode sair numa versão futura. Aluno removido volta como linha
-  nova, sem senha nem histórico.`,
+  jaEstavam (já na turma, sem distinguir maiúscula e acento: a matrícula, o
+  código e o histórico ficam como estão) ou vira matrícula nova: um ID em
+  alunos e a linha em alunosturmas (DataMatricula do banco, ProfessorID,
+  PrimeiroAcesso NULL e TokenHash = SHA-256 de um código de 8 caracteres de
+  A-Z e 2-9, sem I, L, O, 0 e 1, sorteado no servidor), na mesma transação.
+  O código em texto vai só nesta resposta. Importação parcial é permitida, e a
+  rota pode ser chamada de novo com a lista completa sem duplicar ninguém.`,
+        nota: `O CSV é lido na tela (nome_aluno;ano_turma;nome_turma; a coluna senha_aluno
+  de modelos antigos é descartada na leitura). Aluno removido volta como
+  matrícula nova, com outro código e sem histórico.`,
       },
       'alunos.remover': {
         rota: 'DELETE /turmas/:id/alunos/:alunoId',
@@ -772,22 +743,21 @@ sem tela.`,
         erros: `404 NAO_ENCONTRADO — turma de outra conta, ou o aluno não é desta turma`,
         identidade: `O token: a turma tem de ser da conta (senão 404). O
   :alunoId é o aluno-ALVO — sobre quem a ação é —, e não quem pede.`,
-        back: `Apaga o ID em alunos; a matrícula (alunosturmas) e as sessões vão junto (SessionsProf
-  tem ON DELETE CASCADE). Ele deixa de conseguir entrar na hora.`,
+        back: `Apaga a matrícula (alunosturmas); as sessões vão junto (SessionsProf tem ON DELETE
+  CASCADE), e o ID em alunos sai se não sobrou matrícula dele. O código deixa de entrar na hora.`,
       },
-      'alunos.gerarSenhaProvisoria': {
-        rota: 'POST /turmas/:id/alunos/:alunoId/senha-provisoria',
+      'alunos.emitirCodigo': {
+        rota: 'POST /turmas/:id/alunos/:alunoId/codigo',
         corpo: `Nenhum.`,
-        resposta: `200 SenhaProvisoriaGerada — a senha em texto, uma vez só
-  { "senhaProvisoria": "k7m2qx", "expiraEm": "2026-10-12T15:00:00.000Z" }`,
+        resposta: `200 CodigoEmitido — o código de acesso em texto, uma vez só
+  { "codigo": "AB12CD34" }`,
         erros: `404 NAO_ENCONTRADO — turma de outra conta, ou o aluno não é desta turma`,
         identidade: `O token: a turma tem de ser da conta (senão 404). O
   :alunoId é o aluno-ALVO, como no DELETE.`,
-        back: `Gera 6 letras e números (sem 0/o, 1/l/i), grava o bcrypt em SenhaProvisoriaHash,
-  SenhaProvisoriaExpira = agora + 7 dias e SenhaHash = NULL (a senha antiga deixa de valer;
-  uma provisória anterior também). O histórico fica.`,
-        nota: `É o "esqueci a senha" do aluno, que não tem e-mail. O próximo login com a
-  provisória a consome e pede a senha nova (POST /aluno/senha).`,
+        back: `Sorteia um código novo e grava o SHA-256 em TokenHash: o anterior deixa de
+  valer na hora. A matrícula, PrimeiroAcesso e o histórico ficam.`,
+        nota: `Emite o primeiro código dos alunos de antes do código de acesso (temCodigo
+  false) e troca o de quem perdeu o dele.`,
       },
       'alunos.desempenho': {
         rota: 'GET /turmas/:id/alunos/:alunoId/desempenho',
@@ -854,7 +824,7 @@ que o aluno já fez não some do relatório por uma ação do professor.`,
         rota: 'GET /turmas/:id/relatorio/alunos',
         resposta: `200 RelatorioAluno[] — uma linha por aluno da turma, inclusive quem nunca treinou
   [{ "id": "al-4hx7r", "nome": "Marina Duarte Alves", "entrouEm": "2026-02-05",
-     "senhaDefinida": true, "totalSessoes": 2, "wpmMedio": 32, "precisaoMedia": 78,
+     "aguardandoPrimeiroAcesso": false, "temCodigo": true, "totalSessoes": 2, "wpmMedio": 32, "precisaoMedia": 78,
      "ultimaAtividade": "2026-10-01T12:00:00.000Z",
      "exerciciosConcluidos": 2, "exerciciosAtribuidos": 3 }]`,
         erros: `404 NAO_ENCONTRADO — turma inexistente ou de outra conta`,
@@ -1090,33 +1060,6 @@ Regras que o back cumpre em TODAS as rotas daqui:
 \`escola.aluno\`, e não só \`aluno\`: é o aluno do mundo Escola. O Solo é
 da conta, e mora em \`solo\`.`,
     rotas: {
-      'escola.aluno.criarSenha': {
-        rota: 'POST /aluno/senha',
-        corpo: `{ novaSenha } — de 6 a 20 caracteres, com pelo menos uma letra e um número, aparada nas pontas
-  { "novaSenha": "minhasenha" }`,
-        resposta: `204 (sem corpo)`,
-        erros: `400 DADOS_INVALIDOS — senha fora da regra (6 a 20, com letra e número)
-  403 TIPO_INVALIDO — token de conta
-  409 SENHA_JA_CRIADA — o aluno já tem senha (trocar é com o professor, que gera outra provisória)`,
-        identidade: `O token. Só vale para quem entrou com a senha provisória e ainda não criou a dele.`,
-        nota: `Enquanto o aluno não cria a senha, o token dele só abre GET /auth/eu, POST /auth/logout e
-  esta rota: qualquer outra responde 403 TROCAR_SENHA (o front manda para "Crie sua senha").`,
-        back: `UPDATE alunosturmas SET SenhaHash = bcrypt WHERE AlunoID = token AND SenhaHash IS NULL
-  (e apaga o que restar de provisória). O /auth/eu deixa de mandar precisaTrocarSenha.`,
-      },
-      'escola.aluno.trocarSenha': {
-        rota: 'PUT /aluno/senha',
-        corpo: `{ senhaAtual, novaSenha } — a nova de 6 a 20 caracteres, com pelo menos uma letra e um número, aparada nas pontas
-  { "senhaAtual": "aluno2026", "novaSenha": "gato2015" }`,
-        resposta: `204 (sem corpo)`,
-        erros: `400 DADOS_INVALIDOS — senha nova fora da regra (6 a 20, com letra e número)
-  400 SENHA_ATUAL_INCORRETA — a senha atual não confere
-  403 TIPO_INVALIDO — token de conta
-  429 MUITAS_TENTATIVAS — 5 senhas atuais erradas seguidas`,
-        identidade: `O token: a matrícula dele. Quem ainda está na provisória não chega aqui (403 TROCAR_SENHA): usa o POST /aluno/senha.`,
-        nota: `Configurações > Conta do aluno, com a mesma dica e o mesmo medidor do "Crie sua senha".`,
-        back: `Confere a senha atual com bcrypt e grava alunosturmas.SenhaHash; apaga a provisória que restar.`,
-      },
       'escola.aluno.enviarFoto': {
         rota: 'PUT /aluno/foto',
         corpo: `{ imagem } — data URL WEBP: o navegador recorta o quadrado do meio, reduz para no máximo 256×256 e converte em WEBP de até 50 KB

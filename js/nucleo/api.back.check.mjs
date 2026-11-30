@@ -1,13 +1,13 @@
 // api.back.check.mjs
 // Teste do front ligado no back de verdade: importa o api.js COMPILADO (o
-// mesmo que as telas usam) e chama cada uma das 82 funções contra o back
+// mesmo que as telas usam) e chama cada uma das 79 funções contra o back
 // rodando, sem navegador. Prova que o front fala a língua do back — rota,
 // corpo, query e tratamento de erro —, coisa que os testes do back (que
 // montam o fetch na mão) não provam.
 //
 // Cobre os três fluxos inteiros, cada um com uma conta nova:
 //   Professor: cadastro, turma, alunos, exercício, atribuição, relatório.
-//   Aluno:     primeiro acesso (senha provisória e senha nova), treino (exercício + sessão), histórico, ranking.
+//   Aluno:     entrada pelo código de acesso, treino (exercício + sessão), histórico, ranking.
 //   Solo:      cadastro, campanha, missões, sessão, histórico e estatísticas.
 // E, no fim, administração (com a conta admin do seed), a fila de sessões
 // quando a rede cai e o 401 que derruba a sessão.
@@ -156,10 +156,11 @@ await confereErro('turmas.obter de turma que não existe', api.turmas.obter('tur
 // Alunos: Bia vai treinar; Caio só ocupa lugar no ranking
 const importacao = await api.alunos.importar(turma.id, ['Bia Teste', 'Caio Teste', 'bia teste', '']);
 confere('alunos.importar adiciona dois e recusa repetido e vazio', importacao.adicionados.length === 2 && importacao.falhas.length === 2);
-confere('alunos.importar devolve a senha provisória de cada um', importacao.adicionados.every((a) => /^[a-z2-9]{6}$/.test(a.senhaProvisoria) && a.provisoriaAte === a.expiraEm));
-const provisoriaDaBia = importacao.adicionados.find((a) => a.nome === 'Bia Teste').senhaProvisoria;
+confere('alunos.importar devolve o código de acesso de cada um', importacao.adicionados.every((a) => /^[A-Z2-9]{8}$/.test(a.codigo) && a.aguardandoPrimeiroAcesso === true));
+const codigoDaBia = importacao.adicionados.find((a) => a.nome === 'Bia Teste').codigo;
+confere('alunos.importar de novo não duplica', (await api.alunos.importar(turma.id, ['Bia Teste'])).jaEstavam.join() === 'Bia Teste');
 const alunos = await api.alunos.daTurma(turma.id);
-confere('alunos.daTurma em ordem alfabética, sem senha', alunos.map((a) => a.nome).join() === 'Bia Teste,Caio Teste' && alunos.every((a) => a.senhaDefinida === false && typeof a.provisoriaAte === 'string'));
+confere('alunos.daTurma em ordem alfabética, sem o código', alunos.map((a) => a.nome).join() === 'Bia Teste,Caio Teste' && alunos.every((a) => a.temCodigo === true && !('codigo' in a)));
 const bia = alunos[0];
 const caio = alunos[1];
 
@@ -209,16 +210,9 @@ await confereErro('sessoes.registrar com token de conta', api.sessoes.registrar(
 
 await api.auth.sair();
 sessao.sair();
-await confereErro('auth.entrar (aluno) com o código antigo', api.auth.entrar({ codigo: turma.codigo, nome: 'Bia Teste', senha: provisoriaDaBia }), 401, 'CREDENCIAIS');
-await confereErro('auth.entrar (aluno) sem senha própria, senha qualquer', api.auth.entrar({ codigo, nome: 'Bia Teste', senha: 'bia2026' }), 401, 'CREDENCIAIS');
-const loginBia = await entrarCom(api.auth.entrar({ codigo, nome: 'bia  teste', senha: provisoriaDaBia }));
-confere('primeiro acesso: entra com a provisória e precisaTrocarSenha', loginBia.usuario.precisaTrocarSenha === true && loginBia.usuario.tipo === 'aluno');
-confere('escola.aluno.criarSenha devolve null (204)', (await api.escola.aluno.criarSenha('bia2026')) === null);
-await confereErro('escola.aluno.criarSenha de novo', api.escola.aluno.criarSenha('outra2026'), 409, 'SENHA_JA_CRIADA');
-confere('auth.eu sem precisaTrocarSenha depois de criar', !('precisaTrocarSenha' in (await api.auth.eu())));
-await confereErro('escola.aluno.trocarSenha com a senha atual errada', api.escola.aluno.trocarSenha('errada2026', 'bia2027'), 400, 'SENHA_ATUAL_INCORRETA');
-confere('escola.aluno.trocarSenha devolve null (204)', (await api.escola.aluno.trocarSenha('bia2026', 'bia2027')) === null);
-confere('escola.aluno.trocarSenha: a nova vale (e volta à de antes)', (await api.escola.aluno.trocarSenha('bia2027', 'bia2026')) === null);
+await confereErro('auth.entrarComCodigo com código inexistente', api.auth.entrarComCodigo('ZZZZZZZZ'), 401, 'CREDENCIAIS');
+const loginBia = await entrarCom(api.auth.entrarComCodigo(codigoDaBia.toLowerCase()));
+confere('auth.entrarComCodigo: o código abre a matrícula da Bia', loginBia.usuario.tipo === 'aluno' && loginBia.usuario.id === bia.id && loginBia.usuario.turmas[0].id === turma.id);
 confere('escola.aluno.enviarFoto devolve o aluno com temFoto', (await api.escola.aluno.enviarFoto(FOTO)).temFoto === true);
 confere('escola.aluno.foto devolve a mesma imagem', (await api.escola.aluno.foto()).imagem === FOTO);
 confere('escola.aluno.removerFoto devolve null (204)', (await api.escola.aluno.removerFoto()) === null);
@@ -283,18 +277,16 @@ confere('alunos.daTurma diz temFoto da Bia', (await api.alunos.daTurma(turma.id)
 confere('alunos.foto: o professor lê a foto da aluna da turma dele', (await api.alunos.foto(turma.id, bia.id)).imagem === FOTO);
 confere('turmas.atribuicoes conta a Bia como concluinte', (await api.turmas.atribuicoes(turma.id))[0].concluidoPor === 1);
 confere('turmas.obter: ppmMedio de quem treinou', (await api.turmas.obter(turma.id)).ppmMedio === 35);
-const gerada = await api.alunos.gerarSenhaProvisoria(turma.id, bia.id);
-confere('alunos.gerarSenhaProvisoria devolve a senha e a validade', /^[a-z2-9]{6}$/.test(gerada.senhaProvisoria) && !Number.isNaN(Date.parse(gerada.expiraEm)));
+confere('alunos.daTurma: a Bia já entrou', (await api.alunos.daTurma(turma.id)).find((a) => a.id === bia.id).aguardandoPrimeiroAcesso === false);
+const emitido = await api.alunos.emitirCodigo(turma.id, bia.id);
+confere('alunos.emitirCodigo devolve outro código', /^[A-Z2-9]{8}$/.test(emitido.codigo) && emitido.codigo !== codigoDaBia);
 confere('alunos.remover devolve null (204)', (await api.alunos.remover(turma.id, caio.id)) === null);
 confere('alunos.daTurma sem o removido', (await api.alunos.daTurma(turma.id)).length === 1);
 await confereErro('alunos.remover de quem já saiu', api.alunos.remover(turma.id, caio.id), 404, 'NAO_ENCONTRADO');
 
-// A entrada de hoje: o código mostra a turma, e o aluno se matricula sozinho.
-confere('auth.turmaDoCodigo devolve o nome da turma', (await api.auth.turmaDoCodigo(codigo.toLowerCase())).nome === (await api.turmas.obter(turma.id)).nome);
-await confereErro('auth.turmaDoCodigo com código inexistente', api.auth.turmaDoCodigo('ZZZZZZ'), 404, 'TURMA_NAO_ENCONTRADA');
-const novoAluno = await api.auth.entrarNaTurma({ codigo, nome: 'Dani Teste', senha: 'dani2026' });
-confere('auth.entrarNaTurma: primeiro acesso matricula e entra', novoAluno.usuario.tipo === 'aluno' && novoAluno.usuario.turmas[0].id === turma.id);
-await confereErro('auth.entrarNaTurma com a senha errada', api.auth.entrarNaTurma({ codigo, nome: 'Dani Teste', senha: 'outra2026' }), 401, 'CREDENCIAIS');
+// O código trocado: o antigo deixa de entrar, o novo abre a mesma matrícula.
+await confereErro('auth.entrarComCodigo com o código antigo', api.auth.entrarComCodigo(codigoDaBia), 401, 'CREDENCIAIS');
+confere('auth.entrarComCodigo com o novo: a mesma Bia', (await api.auth.entrarComCodigo(emitido.codigo)).usuario.id === bia.id);
 
 // ============================================================================
 // 3. Solo
@@ -427,4 +419,4 @@ await entrarCom(api.auth.entrar({ email: 'ana@teclar.dev', senha: SENHA }));
 const aoVoltar = await filaSessoes.sincronizar();
 confere('a mesma pessoa entra de novo: a sessão do 401 chega', aoVoltar.enviadas === 1 && aoVoltar.restantes === 0 && (await api.solo.historico()).total === 1);
 
-console.log(`\nTudo certo: ${verificacoes} verificações, as 82 funções do api.ts contra o back.`);
+console.log(`\nTudo certo: ${verificacoes} verificações, as 79 funções do api.ts contra o back.`);

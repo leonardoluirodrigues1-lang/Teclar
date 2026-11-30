@@ -8,11 +8,11 @@
   "tags": [
     {
       "name": "Autenticação",
-      "description": "Um login para as duas tabelas: Users entra por e-mail; alunosturmas (a matrícula) entra pelo código da turma, o nome e a senha (POST /auth/aluno, que também matricula no primeiro acesso). Todas menos GET /auth/eu são PÚBLICAS: nelas 401 quer dizer \"credencial errada\", não \"sessão expirada\"."
+      "description": "Duas entradas: Users entra por e-mail e senha (POST /auth/login); alunosturmas (a matrícula) entra só com o código de acesso individual que o professor entregou (POST /auth/aluno). Todas menos GET /auth/eu são PÚBLICAS: nelas 401 quer dizer \"credencial errada\", não \"sessão expirada\"."
     },
     {
       "name": "Conta (Configurações)",
-      "description": "A parte \"Conta\" da página Configurações do Solo e do professor: o nome e a senha da própria conta (Users). O id sai do token; token de aluno é 403 TIPO_INVALIDO (o aluno troca a senha da matrícula em escola.aluno.trocarSenha). A senha atual errada é 400, e não 401: o 401 derrubaria a sessão na tela."
+      "description": "A parte \"Conta\" da página Configurações do Solo e do professor: o nome e a senha da própria conta (Users). O id sai do token; token de aluno é 403 TIPO_INVALIDO (o aluno não tem senha: entra pelo código de acesso). A senha atual errada é 400, e não 401: o 401 derrubaria a sessão na tela."
     },
     {
       "name": "Solo",
@@ -24,7 +24,7 @@
     },
     {
       "name": "Alunos (professor)",
-      "description": "O professor administrando a lista de UMA turma dele. A turma tem de ser da conta do token (senão 404); o aluno-alvo vai na URL pelo id da linha da matrícula (alunosturmas.AlunoID), porque é sobre ELE que a ação é — não é a identidade de quem pede, que continua saindo do token. Aluno de outra turma, mesmo da mesma conta, é 404 aqui: o :alunoId só vale dentro do :id. O aluno não tem e-mail, então não existe \"esqueci minha senha\" automático: quem desbloqueia é o professor (gerarSenhaProvisoria). O professor não cadastra mais ninguém: o aluno entra sozinho com o código da turma (POST /auth/aluno). O importar ficou OBSOLETO: existe no back, sem tela."
+      "description": "O professor administrando a lista de UMA turma dele. A turma tem de ser da conta do token (senão 404); o aluno-alvo vai na URL pelo id da linha da matrícula (alunosturmas.AlunoID), porque é sobre ELE que a ação é — não é a identidade de quem pede, que continua saindo do token. Aluno de outra turma, mesmo da mesma conta, é 404 aqui: o :alunoId só vale dentro do :id. O professor cadastra os alunos importando a lista (CSV, no \"Criar turma\" ou na aba Alunos). Cada matrícula nova ganha um código de acesso individual, que só aparece na resposta de quem o emitiu. Perdeu o código, ou ele foi para a pessoa errada: o professor emite outro (emitirCodigo), e o anterior deixa de valer."
     },
     {
       "name": "Relatórios (professor)",
@@ -54,11 +54,11 @@
           "Autenticação"
         ],
         "operationId": "auth.entrar",
-        "summary": "entrar: RespostaLogin — usuario.precisaTrocarSenha só vem (true) no aluno que entrou com a senha provisória",
-        "description": "**Chamada no front:** `api.auth.entrar`\n\n**Corpo:** Conta: { email, senha }. Aluno: { codigo, nome, senha } (Credenciais)\n\n**Resposta:** 200 RespostaLogin — usuario.precisaTrocarSenha só vem (true) no aluno que entrou com a senha provisória\n\n**Identidade:**\n\nPública. O token devolvido carrega o id e o tipo de quem entrou.\n\n**Regras de negócio no back (a tela não calcula):**\n\n`tipo` é a tabela em que autenticou: `email` busca em Users; `codigo` busca em alunosturmas JOIN classesprof pelo Codigo e pelo Nome (código aparado e em maiúscula, nome aparado com espaços internos reduzidos a um, sem distinguir maiúscula e acento). Com SenhaHash, confere com ele. Sem SenhaHash, só a senha provisória entra: confere com SenhaProvisoriaHash se SenhaProvisoriaExpira ainda não passou e, se bate, APAGA a provisória (uso único) e responde com usuario.precisaTrocarSenha: true. Sem hash nenhum, nenhuma senha entra.\n\n**Notas:**\n\nCódigo, nome ou senha errados dão o mesmo 401. A senha é aparada nas pontas antes de conferir o hash. Limite de senhas erradas: conta só o 401 CREDENCIAIS, por IP + pessoa (o e-mail; no aluno, o código da turma + o nome, sem distinguir maiúscula e acento). Na 5ª falha em 1 minuto a pessoa fica bloqueada (429) até o minuto da primeira falha passar; outro e-mail, ou um colega da mesma turma no mesmo IP, entra normalmente. Login certo não conta e zera a contagem. Este 429 não traz Retry-After.",
+        "summary": "entrar: RespostaLogin",
+        "description": "**Chamada no front:** `api.auth.entrar`\n\n**Corpo:** Credenciais — só conta: { email, senha }\n\n**Resposta:** 200 RespostaLogin\n\n**Identidade:**\n\nPública. O token devolvido carrega o id e o tipo de quem entrou.\n\n**Regras de negócio no back (a tela não calcula):**\n\nUsers pelo Email (aparado e minúsculo); confere a senha com o bcrypt de SenhaHash.\n\n**Notas:**\n\nA senha é aparada nas pontas antes de conferir o hash. Limite de senhas erradas: conta só o 401 CREDENCIAIS, por IP + e-mail. Na 5ª falha em 1 minuto o e-mail fica bloqueado (429) até o minuto da primeira falha passar; outro e-mail no mesmo IP entra normalmente. Login certo não conta e zera a contagem. Este 429 não traz Retry-After.",
         "parameters": [],
         "requestBody": {
-          "description": "Conta: { email, senha }. Aluno: { codigo, nome, senha } (Credenciais)",
+          "description": "Credenciais — só conta: { email, senha }",
           "content": {
             "application/json": {
               "schema": {
@@ -71,14 +71,6 @@
                     "email": "prof@teclar.dev",
                     "senha": "senha123"
                   }
-                },
-                "exemplo2": {
-                  "summary": "Exemplo 2",
-                  "value": {
-                    "codigo": "K7M2QX",
-                    "nome": "Ana Pires",
-                    "senha": "aninha2026"
-                  }
                 }
               }
             }
@@ -86,7 +78,7 @@
         },
         "responses": {
           "200": {
-            "description": "RespostaLogin — usuario.precisaTrocarSenha só vem (true) no aluno que entrou com a senha provisória",
+            "description": "RespostaLogin",
             "content": {
               "application/json": {
                 "examples": {
@@ -102,32 +94,13 @@
                         "campanhaAtiva": "camp-2"
                       }
                     }
-                  },
-                  "exemplo2": {
-                    "summary": "Aluno",
-                    "value": {
-                      "token": "...",
-                      "usuario": {
-                        "id": "al-9f3k2",
-                        "nome": "Ana Pires",
-                        "tipo": "aluno",
-                        "turmas": [
-                          {
-                            "id": "turma-1",
-                            "nome": "9º Ano A — Manhã",
-                            "codigo": "K7M2QX"
-                          }
-                        ],
-                        "precisaTrocarSenha": true
-                      }
-                    }
                   }
                 }
               }
             }
           },
           "401": {
-            "description": "`CREDENCIAIS` — e-mail ou senha errados; no aluno, código, nome ou senha errados (a mesma mensagem para tudo)",
+            "description": "`CREDENCIAIS` — e-mail ou senha errados (a mesma mensagem para os dois)",
             "content": {
               "application/json": {
                 "examples": {
@@ -143,7 +116,7 @@
             }
           },
           "403": {
-            "description": "`CONTA_INATIVA` — a conta ou o aluno está desativado, ou a turma do aluno está arquivada",
+            "description": "`CONTA_INATIVA` — a conta está desativada",
             "content": {
               "application/json": {
                 "examples": {
@@ -159,7 +132,7 @@
             }
           },
           "429": {
-            "description": "`MUITAS_TENTATIVAS` — 5 senhas erradas no mesmo minuto para a mesma pessoa, do mesmo IP: as próximas tentativas dela, até com a senha certa, até o minuto passar",
+            "description": "`MUITAS_TENTATIVAS` — 5 senhas erradas no mesmo minuto para o mesmo e-mail, do mesmo IP: as próximas tentativas, até com a senha certa, até o minuto passar",
             "content": {
               "application/json": {
                 "examples": {
@@ -177,123 +150,17 @@
         }
       }
     },
-    "/api/auth/turmas/{codigo}": {
-      "get": {
-        "tags": [
-          "Autenticação"
-        ],
-        "operationId": "auth.turmaDoCodigo",
-        "summary": "(ainda não implementada) turmaDoCodigo: TurmaDoCodigo — o nome da turma, para o aluno conferir que digitou o código certo",
-        "description": "**Ainda não implementada:** a rota ainda não existe no back (hoje responde 404). O que está abaixo é o contrato que ela vai cumprir.\n\n**Chamada no front:** `api.auth.turmaDoCodigo`\n\n**Resposta:** 200 TurmaDoCodigo — o nome da turma, para o aluno conferir que digitou o código certo\n\n**Identidade:**\n\nPública. É o passo 1 da tela do aluno.\n\n**Regras de negócio no back (a tela não calcula):**\n\nclassesprof pelo Codigo (aparado e em maiúscula). Só sai o NomeTurma. O código que não existe soma num contador por IP (em memória, como o das senhas do login), o mesmo do POST /auth/aluno; passou de 20 no minuto, 429 até o minuto passar, mesmo com um código certo. Barra quem chuta códigos para achar turmas.",
-        "parameters": [
-          {
-            "name": "codigo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "TurmaDoCodigo — o nome da turma, para o aluno conferir que digitou o código certo",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "Exemplo 1",
-                    "value": {
-                      "nome": "9º Ano A — Manhã"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`TOKEN_INVALIDO` — token ausente, vencido ou inválido",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TOKEN_INVALIDO",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TOKEN_INVALIDO"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`TURMA_ARQUIVADA` — a turma existe, mas foi arquivada",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TURMA_ARQUIVADA",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TURMA_ARQUIVADA"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "`TURMA_NAO_ENCONTRADA` — nenhuma turma com esse código",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TURMA_NAO_ENCONTRADA",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TURMA_NAO_ENCONTRADA"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "`MUITAS_TENTATIVAS` — 20 códigos que não existem no mesmo minuto, deste IP (\"Muitos códigos errados seguidos...\")",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "MUITAS_TENTATIVAS",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "MUITAS_TENTATIVAS"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
     "/api/auth/aluno": {
       "post": {
         "tags": [
           "Autenticação"
         ],
-        "operationId": "auth.entrarNaTurma",
-        "summary": "(ainda não implementada) entrarNaTurma: RespostaLogin — a sessão do aluno, como no login",
-        "description": "**Ainda não implementada:** a rota ainda não existe no back (hoje responde 404). O que está abaixo é o contrato que ela vai cumprir.\n\n**Chamada no front:** `api.auth.entrarNaTurma`\n\n**Corpo:** CredenciaisAluno — o código da turma, o nome completo e a senha\n\n**Resposta:** 200 RespostaLogin — a sessão do aluno, como no login\n\n**Identidade:**\n\nPública. É o passo 2 da tela do aluno, e a única entrada dele na turma.\n\n**Regras de negócio no back (a tela não calcula):**\n\nProcura o nome na turma como o login (sem distinguir maiúscula e acento, espaços repetidos reduzidos a um). Achou: é login, com a mesma conferência de senha e de provisória do POST /auth/login. Não achou: é o primeiro acesso — confere o nome (2 a 150) e a senha (6 a 20 caracteres, com pelo menos uma letra e um número) e cria, numa transação, o ID em alunos e a matrícula em alunosturmas com SenhaHash = bcrypt da senha escolhida. O UNIQUE (ClassID, Nome) decide nomes iguais.\n\n**Notas:**\n\nAqui a resposta diz se o nome já está na turma (401 x primeiro acesso): é o preço de o aluno se matricular sozinho. O POST /auth/login continua aceitando { codigo, nome, senha } para quem já tem matrícula.",
+        "operationId": "auth.entrarComCodigo",
+        "summary": "entrarComCodigo: RespostaLogin — a sessão do aluno, já na turma da matrícula",
+        "description": "**Chamada no front:** `api.auth.entrarComCodigo`\n\n**Corpo:** { codigo } — o código de acesso individual da matrícula (8 letras e números; maiúscula, espaço e hífen não importam)\n\n**Resposta:** 200 RespostaLogin — a sessão do aluno, já na turma da matrícula\n\n**Identidade:**\n\nPública. É a única entrada do aluno. O token leva o aluno E a turma.\n\n**Regras de negócio no back (a tela não calcula):**\n\nalunosturmas pelo TokenHash = SHA-256 do código (o banco nunca guarda o código). Confere matrícula ativa e turma não arquivada. No primeiro acesso grava PrimeiroAcesso (a matrícula sai de \"Aguardando primeiro acesso\"). O código continua valendo nos próximos acessos.\n\n**Notas:**\n\nOs códigos errados somam num contador por IP (em memória, como o das senhas do login); passou de 20 no minuto, 429 até o minuto passar, mesmo com um código certo. Barra quem chuta códigos.",
         "parameters": [],
         "requestBody": {
-          "description": "CredenciaisAluno — o código da turma, o nome completo e a senha",
+          "description": "{ codigo } — o código de acesso individual da matrícula (8 letras e números; maiúscula, espaço e hífen não importam)",
           "content": {
             "application/json": {
               "schema": {
@@ -303,9 +170,7 @@
                 "exemplo1": {
                   "summary": "Exemplo 1",
                   "value": {
-                    "codigo": "K7M2QX",
-                    "nome": "Ana Pires",
-                    "senha": "aluno2026"
+                    "codigo": "AB12CD34"
                   }
                 }
               }
@@ -314,7 +179,7 @@
         },
         "responses": {
           "200": {
-            "description": "RespostaLogin — a sessão do aluno, como no login",
+            "description": "RespostaLogin — a sessão do aluno, já na turma da matrícula",
             "content": {
               "application/json": {
                 "examples": {
@@ -332,7 +197,8 @@
                             "nome": "9º Ano A — Manhã",
                             "codigo": "K7M2QX"
                           }
-                        ]
+                        ],
+                        "temFoto": false
                       }
                     }
                   }
@@ -340,24 +206,8 @@
               }
             }
           },
-          "400": {
-            "description": "`DADOS_INVALIDOS` — primeiro acesso com nome ou senha fora da regra (a mensagem diz qual)",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "DADOS_INVALIDOS",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "DADOS_INVALIDOS"
-                    }
-                  }
-                }
-              }
-            }
-          },
           "401": {
-            "description": "`CREDENCIAIS` — o nome já está na turma e a senha não confere (\"Senha incorreta.\")\n\n`TOKEN_INVALIDO` — token ausente, vencido ou inválido",
+            "description": "`CREDENCIAIS` — o código não existe, ou o professor já emitiu outro no lugar dele\n\n`TOKEN_INVALIDO` — token ausente, vencido ou inválido",
             "content": {
               "application/json": {
                 "examples": {
@@ -380,18 +230,11 @@
             }
           },
           "403": {
-            "description": "`TURMA_ARQUIVADA` — a turma foi arquivada\n\n`CONTA_INATIVA` — o aluno foi desativado",
+            "description": "`CONTA_INATIVA` — a matrícula foi desativada, ou a turma foi arquivada",
             "content": {
               "application/json": {
                 "examples": {
                   "exemplo1": {
-                    "summary": "TURMA_ARQUIVADA",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TURMA_ARQUIVADA"
-                    }
-                  },
-                  "exemplo2": {
                     "summary": "CONTA_INATIVA",
                     "value": {
                       "mensagem": "...",
@@ -402,40 +245,8 @@
               }
             }
           },
-          "404": {
-            "description": "`TURMA_NAO_ENCONTRADA` — nenhuma turma com esse código",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TURMA_NAO_ENCONTRADA",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TURMA_NAO_ENCONTRADA"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`NOME_EM_USO` — outro aparelho matriculou o mesmo nome ao mesmo tempo",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "NOME_EM_USO",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "NOME_EM_USO"
-                    }
-                  }
-                }
-              }
-            }
-          },
           "429": {
-            "description": "`MUITAS_TENTATIVAS` — o mesmo limite de senhas erradas do POST /auth/login (a mesma contagem), ou 20 códigos que não existem no minuto, deste IP",
+            "description": "`MUITAS_TENTATIVAS` — 20 códigos errados no mesmo minuto, deste IP (\"Muitos códigos errados seguidos...\")",
             "content": {
               "application/json": {
                 "examples": {
@@ -1973,7 +1784,7 @@
         ],
         "operationId": "turmas.criar",
         "summary": "criar: Turma — já na forma de um item de GET /turmas",
-        "description": "**Chamada no front:** `api.turmas.criar`\n\n**Corpo:** { nome, semestre, ano? } — nome com 3 a 100 caracteres; semestre (1 ou 2) obrigatório; ano opcional\n\n**Resposta:** 200 Turma — já na forma de um item de GET /turmas\n\n**Identidade:**\n\nO token vira o ProfessorID. professorId no corpo é recusado com 400, nunca ignorado: ignorar faria quem mandou achar que escolheu o professor.\n\n**Regras de negócio no back (a tela não calcula):**\n\nNasce com Ativa = true e código de 6 caracteres de A-Z e 2-9, sem I, O, 0 e 1, único (ClassesProf.Codigo é UNIQUE). Grava ano e semestre em ClassesProf.Ano e Semestre (NULL quando não vêm) e monta `periodo` com eles.\n\n**Notas:**\n\nSem ano e semestre, a turma vem sem `periodo`. O nome só é único entre as turmas ATIVAS da conta (a mesma regra de Categorias): turma arquivada não bloqueia o nome, e o professor recria \"9º Ano A — Manhã\" no ano seguinte.",
+        "description": "**Chamada no front:** `api.turmas.criar`\n\n**Corpo:** { nome, semestre, ano? } — nome com 3 a 100 caracteres; semestre (1 ou 2) obrigatório; ano opcional\n\n**Resposta:** 200 Turma — já na forma de um item de GET /turmas\n\n**Identidade:**\n\nO token vira o ProfessorID. professorId no corpo é recusado com 400, nunca ignorado: ignorar faria quem mandou achar que escolheu o professor.\n\n**Regras de negócio no back (a tela não calcula):**\n\nNasce com Ativa = true e código de 6 caracteres de A-Z e 2-9, sem I, O, 0 e 1, único (ClassesProf.Codigo é UNIQUE). Grava ano e semestre em ClassesProf.Ano e Semestre (NULL quando não vêm) e monta `periodo` com eles. `ano` vem à parte (sem ele quando NULL): a importação por CSV confere as linhas por ele.\n\n**Notas:**\n\nSem ano e semestre, a turma vem sem `periodo`. O nome só é único entre as turmas ATIVAS da conta (a mesma regra de Categorias): turma arquivada não bloqueia o nome, e o professor recria \"9º Ano A — Manhã\" no ano seguinte.",
         "parameters": [],
         "requestBody": {
           "description": "{ nome, semestre, ano? } — nome com 3 a 100 caracteres; semestre (1 ou 2) obrigatório; ano opcional",
@@ -2011,6 +1822,7 @@
                       "totalAlunos": 0,
                       "totalExercicios": 0,
                       "periodo": "2026 · 1º semestre",
+                      "ano": 2026,
                       "ativa": true,
                       "dataCriacao": "2026-10-03"
                     }
@@ -3674,7 +3486,7 @@
         ],
         "operationId": "alunos.daTurma",
         "summary": "daTurma: Aluno[] — os alunos da turma, na ordem alfabética do nome",
-        "description": "**Chamada no front:** `api.alunos.daTurma`\n\n**Resposta:** 200 Aluno[] — os alunos da turma, na ordem alfabética do nome\n\n**Identidade:**\n\nO token: a turma tem de ser da conta.\n\n**Regras de negócio no back (a tela não calcula):**\n\nalunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = alunosturmas.Data_Cadastro, senhaDefinida = SenhaHash IS NOT NULL; provisoriaAte = SenhaProvisoriaExpira se não há SenhaHash e a provisória ainda vale, senão null. Agregados prontos, null (nunca 0) para quem nunca treinou; a senha nunca sai.",
+        "description": "**Chamada no front:** `api.alunos.daTurma`\n\n**Resposta:** 200 Aluno[] — os alunos da turma, na ordem alfabética do nome\n\n**Identidade:**\n\nO token: a turma tem de ser da conta.\n\n**Regras de negócio no back (a tela não calcula):**\n\nalunosturmas com ClassID = turma e Ativo = TRUE; entrouEm = DataMatricula, aguardandoPrimeiroAcesso = PrimeiroAcesso IS NULL, temCodigo = TokenHash IS NOT NULL. Agregados prontos, null (nunca 0) para quem nunca treinou; o código nunca sai.",
         "parameters": [
           {
             "name": "id",
@@ -3698,22 +3510,25 @@
                         "id": "al-9f3k2",
                         "nome": "Ana Pires",
                         "entrouEm": "2026-02-01",
-                        "senhaDefinida": true,
+                        "aguardandoPrimeiroAcesso": false,
+                        "temCodigo": true,
                         "totalSessoes": 12,
                         "wpmMedio": 39,
                         "precisaoMedia": 91,
-                        "ultimaAtividade": "2026-10-03T12:00:00.000Z"
+                        "ultimaAtividade": "2026-10-03T12:00:00.000Z",
+                        "temFoto": false
                       },
                       {
                         "id": "al-2m8qd",
                         "nome": "Davi Moreira",
                         "entrouEm": "2026-02-24",
-                        "senhaDefinida": false,
-                        "provisoriaAte": "2026-10-12T15:00:00.000Z",
+                        "aguardandoPrimeiroAcesso": true,
+                        "temCodigo": true,
                         "totalSessoes": 0,
                         "wpmMedio": null,
                         "precisaoMedia": null,
-                        "ultimaAtividade": null
+                        "ultimaAtividade": null,
+                        "temFoto": false
                       }
                     ]
                   }
@@ -3767,8 +3582,8 @@
           "Alunos (professor)"
         ],
         "operationId": "alunos.importar",
-        "summary": "importar: ResultadoImportacao — cada nome cai numa das três listas",
-        "description": "**Chamada no front:** `api.alunos.importar`\n\n**Corpo:** OBSOLETA (nenhuma tela chama; o aluno entra por POST /auth/aluno). { nomes } — a lista inteira numa requisição\n\n**Resposta:** 200 ResultadoImportacao — cada nome cai numa das três listas\n\n**Identidade:**\n\nO token: a turma tem de ser da conta.\n\n**Regras de negócio no back (a tela não calcula):**\n\nCada nome é aparado, com espaços internos reduzidos a um, e cai em falhas (vazio, item que não é texto, fora de 2 a 150 caracteres, com caracteres de controle, ou \"Nome repetido na lista.\"), em jaEstavam (já na turma, sem distinguir maiúscula e acento) ou vira linha nova: um ID em alunos e a matrícula em alunosturmas com SenhaHash NULL e uma senha provisória (bcrypt em SenhaProvisoriaHash, validade de 7 dias), na mesma transação. A provisória em texto vai só nesta resposta (senhaProvisoria, expiraEm). Importação parcial é permitida, e a rota pode ser chamada de novo com a lista completa.\n\n**Notas:**\n\nOBSOLETA desde a entrada do aluno pelo código (POST /auth/aluno): fica no back, sem uso nas telas, e pode sair numa versão futura. Aluno removido volta como linha nova, sem senha nem histórico.",
+        "summary": "importar: ResultadoImportacao — cada nome cai numa das três listas; os novos com o código",
+        "description": "**Chamada no front:** `api.alunos.importar`\n\n**Corpo:** { nomes } — os nomes que o professor confirmou na prévia do CSV, numa requisição só\n\n**Resposta:** 200 ResultadoImportacao — cada nome cai numa das três listas; os novos com o código\n\n**Identidade:**\n\nO token: a turma tem de ser da conta, e o ProfessorID da matrícula é o do token.\n\n**Regras de negócio no back (a tela não calcula):**\n\nCada nome é aparado, com espaços internos reduzidos a um, e cai em falhas (vazio, item que não é texto, fora de 2 a 150 caracteres, com caracteres de controle, ou \"Nome repetido na lista.\"), em jaEstavam (já na turma, sem distinguir maiúscula e acento: a matrícula, o código e o histórico ficam como estão) ou vira matrícula nova: um ID em alunos e a linha em alunosturmas (DataMatricula do banco, ProfessorID, PrimeiroAcesso NULL e TokenHash = SHA-256 de um código de 8 caracteres de A-Z e 2-9, sem I, L, O, 0 e 1, sorteado no servidor), na mesma transação. O código em texto vai só nesta resposta. Importação parcial é permitida, e a rota pode ser chamada de novo com a lista completa sem duplicar ninguém.\n\n**Notas:**\n\nO CSV é lido na tela (nome_aluno;ano_turma;nome_turma; a coluna senha_aluno de modelos antigos é descartada na leitura). Aluno removido volta como matrícula nova, com outro código e sem histórico.",
         "parameters": [
           {
             "name": "id",
@@ -3780,7 +3595,7 @@
           }
         ],
         "requestBody": {
-          "description": "OBSOLETA (nenhuma tela chama; o aluno entra por POST /auth/aluno). { nomes } — a lista inteira numa requisição",
+          "description": "{ nomes } — os nomes que o professor confirmou na prévia do CSV, numa requisição só",
           "content": {
             "application/json": {
               "schema": {
@@ -3805,7 +3620,7 @@
         },
         "responses": {
           "200": {
-            "description": "ResultadoImportacao — cada nome cai numa das três listas",
+            "description": "ResultadoImportacao — cada nome cai numa das três listas; os novos com o código",
             "content": {
               "application/json": {
                 "examples": {
@@ -3817,14 +3632,14 @@
                           "id": "al-7c1pz",
                           "nome": "Bruno Sato",
                           "entrouEm": "2026-10-05",
-                          "senhaDefinida": false,
-                          "provisoriaAte": "2026-10-12T15:00:00.000Z",
+                          "aguardandoPrimeiroAcesso": true,
+                          "temCodigo": true,
                           "totalSessoes": 0,
                           "wpmMedio": null,
                           "precisaoMedia": null,
                           "ultimaAtividade": null,
-                          "senhaProvisoria": "k7m2qx",
-                          "expiraEm": "2026-10-12T15:00:00.000Z"
+                          "temFoto": false,
+                          "codigo": "AB12CD34"
                         }
                       ],
                       "jaEstavam": [
@@ -3909,7 +3724,7 @@
         ],
         "operationId": "alunos.remover",
         "summary": "remover: (sem corpo)",
-        "description": "**Chamada no front:** `api.alunos.remover`\n\n**Resposta:** 204 (sem corpo)\n\n**Identidade:**\n\nO token: a turma tem de ser da conta (senão 404). O :alunoId é o aluno-ALVO — sobre quem a ação é —, e não quem pede.\n\n**Regras de negócio no back (a tela não calcula):**\n\nApaga o ID em alunos; a matrícula (alunosturmas) e as sessões vão junto (SessionsProf tem ON DELETE CASCADE). Ele deixa de conseguir entrar na hora.",
+        "description": "**Chamada no front:** `api.alunos.remover`\n\n**Resposta:** 204 (sem corpo)\n\n**Identidade:**\n\nO token: a turma tem de ser da conta (senão 404). O :alunoId é o aluno-ALVO — sobre quem a ação é —, e não quem pede.\n\n**Regras de negócio no back (a tela não calcula):**\n\nApaga a matrícula (alunosturmas); as sessões vão junto (SessionsProf tem ON DELETE CASCADE), e o ID em alunos sai se não sobrou matrícula dele. O código deixa de entrar na hora.",
         "parameters": [
           {
             "name": "id",
@@ -3972,14 +3787,14 @@
         ]
       }
     },
-    "/api/turmas/{id}/alunos/{alunoId}/senha-provisoria": {
+    "/api/turmas/{id}/alunos/{alunoId}/codigo": {
       "post": {
         "tags": [
           "Alunos (professor)"
         ],
-        "operationId": "alunos.gerarSenhaProvisoria",
-        "summary": "gerarSenhaProvisoria: SenhaProvisoriaGerada — a senha em texto, uma vez só",
-        "description": "**Chamada no front:** `api.alunos.gerarSenhaProvisoria`\n\n**Resposta:** 200 SenhaProvisoriaGerada — a senha em texto, uma vez só\n\n**Identidade:**\n\nO token: a turma tem de ser da conta (senão 404). O :alunoId é o aluno-ALVO, como no DELETE.\n\n**Regras de negócio no back (a tela não calcula):**\n\nGera 6 letras e números (sem 0/o, 1/l/i), grava o bcrypt em SenhaProvisoriaHash, SenhaProvisoriaExpira = agora + 7 dias e SenhaHash = NULL (a senha antiga deixa de valer; uma provisória anterior também). O histórico fica.\n\n**Notas:**\n\nÉ o \"esqueci a senha\" do aluno, que não tem e-mail. O próximo login com a provisória a consome e pede a senha nova (POST /aluno/senha).",
+        "operationId": "alunos.emitirCodigo",
+        "summary": "emitirCodigo: CodigoEmitido — o código de acesso em texto, uma vez só",
+        "description": "**Chamada no front:** `api.alunos.emitirCodigo`\n\n**Resposta:** 200 CodigoEmitido — o código de acesso em texto, uma vez só\n\n**Identidade:**\n\nO token: a turma tem de ser da conta (senão 404). O :alunoId é o aluno-ALVO, como no DELETE.\n\n**Regras de negócio no back (a tela não calcula):**\n\nSorteia um código novo e grava o SHA-256 em TokenHash: o anterior deixa de valer na hora. A matrícula, PrimeiroAcesso e o histórico ficam.\n\n**Notas:**\n\nEmite o primeiro código dos alunos de antes do código de acesso (temCodigo false) e troca o de quem perdeu o dele.",
         "parameters": [
           {
             "name": "id",
@@ -4000,15 +3815,14 @@
         ],
         "responses": {
           "200": {
-            "description": "SenhaProvisoriaGerada — a senha em texto, uma vez só",
+            "description": "CodigoEmitido — o código de acesso em texto, uma vez só",
             "content": {
               "application/json": {
                 "examples": {
                   "exemplo1": {
                     "summary": "Exemplo 1",
                     "value": {
-                      "senhaProvisoria": "k7m2qx",
-                      "expiraEm": "2026-10-12T15:00:00.000Z"
+                      "codigo": "AB12CD34"
                     }
                   }
                 }
@@ -4437,7 +4251,8 @@
                         "id": "al-4hx7r",
                         "nome": "Marina Duarte Alves",
                         "entrouEm": "2026-02-05",
-                        "senhaDefinida": true,
+                        "aguardandoPrimeiroAcesso": false,
+                        "temCodigo": true,
                         "totalSessoes": 2,
                         "wpmMedio": 32,
                         "precisaoMedia": 78,
@@ -5532,218 +5347,6 @@
                     "value": {
                       "mensagem": "...",
                       "codigo": "NAO_ENCONTRADO"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/aluno/senha": {
-      "post": {
-        "tags": [
-          "Aluno"
-        ],
-        "operationId": "escola.aluno.criarSenha",
-        "summary": "criarSenha: (sem corpo)",
-        "description": "**Chamada no front:** `api.escola.aluno.criarSenha`\n\n**Corpo:** { novaSenha } — de 6 a 20 caracteres, com pelo menos uma letra e um número, aparada nas pontas\n\n**Resposta:** 204 (sem corpo)\n\n**Identidade:**\n\nO token. Só vale para quem entrou com a senha provisória e ainda não criou a dele.\n\n**Regras de negócio no back (a tela não calcula):**\n\nUPDATE alunosturmas SET SenhaHash = bcrypt WHERE AlunoID = token AND SenhaHash IS NULL (e apaga o que restar de provisória). O /auth/eu deixa de mandar precisaTrocarSenha.\n\n**Notas:**\n\nEnquanto o aluno não cria a senha, o token dele só abre GET /auth/eu, POST /auth/logout e esta rota: qualquer outra responde 403 TROCAR_SENHA (o front manda para \"Crie sua senha\").",
-        "parameters": [],
-        "requestBody": {
-          "description": "{ novaSenha } — de 6 a 20 caracteres, com pelo menos uma letra e um número, aparada nas pontas",
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              },
-              "examples": {
-                "exemplo1": {
-                  "summary": "Exemplo 1",
-                  "value": {
-                    "novaSenha": "minhasenha"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "(sem corpo)"
-          },
-          "400": {
-            "description": "`DADOS_INVALIDOS` — senha fora da regra (6 a 20, com letra e número)",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "DADOS_INVALIDOS",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "DADOS_INVALIDOS"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`TOKEN_INVALIDO` — token ausente, vencido ou inválido",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TOKEN_INVALIDO",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TOKEN_INVALIDO"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`TIPO_INVALIDO` — token de conta",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TIPO_INVALIDO",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TIPO_INVALIDO"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`SENHA_JA_CRIADA` — o aluno já tem senha (trocar é com o professor, que gera outra provisória)",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "SENHA_JA_CRIADA",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "SENHA_JA_CRIADA"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "Aluno"
-        ],
-        "operationId": "escola.aluno.trocarSenha",
-        "summary": "trocarSenha: (sem corpo)",
-        "description": "**Chamada no front:** `api.escola.aluno.trocarSenha`\n\n**Corpo:** { senhaAtual, novaSenha } — a nova de 6 a 20 caracteres, com pelo menos uma letra e um número, aparada nas pontas\n\n**Resposta:** 204 (sem corpo)\n\n**Identidade:**\n\nO token: a matrícula dele. Quem ainda está na provisória não chega aqui (403 TROCAR_SENHA): usa o POST /aluno/senha.\n\n**Regras de negócio no back (a tela não calcula):**\n\nConfere a senha atual com bcrypt e grava alunosturmas.SenhaHash; apaga a provisória que restar.\n\n**Notas:**\n\nConfigurações > Conta do aluno, com a mesma dica e o mesmo medidor do \"Crie sua senha\".",
-        "parameters": [],
-        "requestBody": {
-          "description": "{ senhaAtual, novaSenha } — a nova de 6 a 20 caracteres, com pelo menos uma letra e um número, aparada nas pontas",
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              },
-              "examples": {
-                "exemplo1": {
-                  "summary": "Exemplo 1",
-                  "value": {
-                    "senhaAtual": "aluno2026",
-                    "novaSenha": "gato2015"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "(sem corpo)"
-          },
-          "400": {
-            "description": "`DADOS_INVALIDOS` — senha nova fora da regra (6 a 20, com letra e número)\n\n`SENHA_ATUAL_INCORRETA` — a senha atual não confere",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "DADOS_INVALIDOS",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "DADOS_INVALIDOS"
-                    }
-                  },
-                  "exemplo2": {
-                    "summary": "SENHA_ATUAL_INCORRETA",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "SENHA_ATUAL_INCORRETA"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`TOKEN_INVALIDO` — token ausente, vencido ou inválido",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TOKEN_INVALIDO",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TOKEN_INVALIDO"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`TIPO_INVALIDO` — token de conta",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "TIPO_INVALIDO",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "TIPO_INVALIDO"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "`MUITAS_TENTATIVAS` — 5 senhas atuais erradas seguidas",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "exemplo1": {
-                    "summary": "MUITAS_TENTATIVAS",
-                    "value": {
-                      "mensagem": "...",
-                      "codigo": "MUITAS_TENTATIVAS"
                     }
                   }
                 }

@@ -92,16 +92,18 @@ A lista completa está em `back/README.md`.
 - Motor de digitação (erro corrigido em amarelo, nos dois modos):
   `node js/treino/typingEngine.check.mjs`, sem back.
 - Preferências do aparelho (Configurações): `node js/nucleo/preferencias.check.mjs`, sem back.
-- Entrada com o back dormindo (Render grátis): login, cadastro e código da turma tentam
+- Entrada com o back dormindo (Render grátis): login, cadastro e código de acesso tentam
   de novo por até 1 min com o aviso "Acordando o servidor…" e só repetem quando o back
   não respondeu (rede, 502/503/504): `node js/nucleo/insistir.check.mjs`, sem back.
+- Leitura do CSV da importação de alunos (colunas, outra turma, repetidos, senha_aluno
+  descartada): `node js/utils/listaDeAlunos.check.mjs`, sem back.
 - Instruções do post da atividade (Markdown seguro: HTML vira texto, link só http/https):
   `node js/utils/markdown.check.mjs`, sem back.
 - Fim de atividade num Chrome headless, com teclas de verdade (última
   repetição → sessão gravada → modal de conclusão que não fecha sozinho):
   `node js/treino/fimDaAtividade.check.mjs`, com o back rodando e o
   seed recém-rodado.
-- Acessibilidade (WCAG 2.1 A/AA: axe-core, contraste e primeiro Tab) nas 26
+- Acessibilidade (WCAG 2.1 A/AA: axe-core, contraste e primeiro Tab) nas 28
   telas, num Chrome headless e com o mock, sem back: `npm run build` e depois
   `npm run a11y` (ou `npm run a11y -- turmas` para só as telas com "turmas").
 - Para rodar o front sem back, ponha `MOCK: true` em `js/config.ts` e rode

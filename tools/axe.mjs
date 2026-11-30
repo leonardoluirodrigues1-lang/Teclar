@@ -60,15 +60,30 @@ const SESSOES = {
   leo: { usuario: { id: 'u-1', nome: 'Leonardo', email: 'leo@teclar.dev', tipo: 'conta', campanhaAtiva: 'camp-1' }, modo: 'solo' },
   aluno: { usuario: { id: 'al-43', nome: 'Ana Pires', tipo: 'aluno', turmas: [{ id: 'turma-2', nome: 'Reforço de digitação' }] }, modo: null },
 };
+// Passos depois da carga, para os modais da importação de alunos: um CSV
+// escolhido no campo de arquivo, como o professor faria.
+const ESCOLHER_CSV = `(() => {
+  const campo = document.querySelector('.importacao input[type=file]');
+  const lista = new DataTransfer();
+  const csv = ['nome_aluno;ano_turma;nome_turma', 'Ana Souza;2026;Reforço de digitação', 'Caio Reis;2025;3º B'].join(String.fromCharCode(10));
+  lista.items.add(new File([csv], 'lista.csv', { type: 'text/csv' }));
+  campo.files = lista.files;
+  campo.dispatchEvent(new Event('change', { bubbles: true }));
+})()`;
+
 const PAGINAS = [
   ['/index.html'],
   ['/pages/login.html'],
+  ['/pages/login.html?aluno=1'],
   ['/pages/cadastro.html'],
   ['/pages/modo.html'],
   ['/pages/modo.html', 'prof'],
   ['/pages/professor/turmas.html', 'prof'],
+  // O "Criar turma" aberto, com um CSV na prévia (uma linha boa, uma de outra turma).
+  ['/pages/professor/turmas.html?criar', 'prof', `document.getElementById('btn-criar').click()`, ESCOLHER_CSV],
   ['/pages/professor/turma.html?turma=turma-2&aba=atividades', 'prof'],
   ['/pages/professor/turma.html?turma=turma-2&aba=alunos', 'prof'],
+  ['/pages/professor/turma.html?turma=turma-2&aba=alunos&importar', 'prof', `document.getElementById('btn-importar-alunos').click()`, ESCOLHER_CSV],
   ['/pages/professor/turma.html?turma=turma-2&aba=relatorio', 'prof'],
   ['/pages/professor/biblioteca.html', 'prof'],
   ['/pages/professor/biblioteca.html?atribuir=turma-2', 'prof'],
@@ -198,7 +213,7 @@ try {
   await cdp('Runtime.enable');
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 
-  for (const [pagina, quem] of PAGINAS) {
+  for (const [pagina, quem, ...passos] of PAGINAS) {
     // A sessão vai no storage da origem antes de abrir a tela (o guarda lê na carga).
     await navegar(`${FRONT}/pages/login.html`);
     const s = SESSOES[quem];
@@ -212,6 +227,10 @@ try {
     await avaliar(`sessionStorage.clear(); localStorage.clear(); ${gravar} true`);
     await navegar(FRONT + pagina);
     await esperar(1500); // a tela busca os dados (mock) e monta
+    for (const passo of passos) {
+      await avaliar(`${passo}; true`);
+      await esperar(600); // o modal abre (transição) e a prévia lê o arquivo
+    }
 
     const onde = await avaliar('location.pathname');
     await avaliar(`${AXE}; true`);
