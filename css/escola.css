@@ -1858,7 +1858,7 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
    O arquivo, a prévia linha a linha e o resultado com os códigos de acesso.
    No "Criar turma" fica dentro do .campo-modal; na aba Alunos, sozinho. */
 .importacao { margin-top: 18px; }
-.importacao > label {
+.importacao-titulo {
   display: block;
   margin-bottom: 8px;
   font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
@@ -1868,7 +1868,32 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   color: var(--cor-texto-fraco, #8a8a8a);
 }
 .importacao-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
-.importacao-acoes input[type="file"] { flex: 1 1 100%; padding: 8px 0; background: none; border: 0; font-size: 14px; color: var(--cor-texto, #fff); }
+/* O "Escolher arquivo CSV": um <label> com cara de botão (o input nativo é
+   sr-only). Dois seletores de classe, para ganhar do .campo-modal label do
+   "Criar turma" (mono, maiúsculo, display block). O anel de foco do input,
+   que está escondido, aparece no rótulo logo depois dele. */
+.importacao .importacao-escolher {
+  display: inline-flex;
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--cor-texto, #fff);
+  cursor: pointer;
+}
+.importacao input[type="file"]:focus-visible + .importacao-escolher {
+  outline: 2px solid var(--cor-anel-foco, #fff);
+  outline-offset: 2px;
+}
+.importacao input[type="file"]:disabled + .importacao-escolher { opacity: 0.5; cursor: default; }
+.importacao-arquivo {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--cor-texto-suave, #c4c4c4);
+}
 .importacao-previa p { margin: 8px 0; color: var(--cor-texto-suave, #c4c4c4); }
 .importacao-previa strong { color: var(--cor-texto, #fff); }
 .importacao-linhas {

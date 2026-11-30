@@ -61,20 +61,29 @@ function CampoDaLista({ lista, destino, desativado }: { lista: Lista; destino: T
 
   return (
     <div className="importacao">
-      <label htmlFor={`${id}-arquivo`}>Importar alunos por CSV</label>
+      <p className="importacao-titulo">Importar alunos por CSV</p>
       <p className="ajuda-campo" id={`${id}-dica`}>
         Colunas nome_aluno, ano_turma e nome_turma. O ano e o nome da turma servem para conferir se a linha é desta turma.
       </p>
       <div className="importacao-acoes">
+        {/* O input nativo fica fora da vista (sr-only), mas continua no Tab e no
+            leitor de tela; quem aparece é o <label>, com cara de botão. */}
         <input
           type="file"
+          className="sr-only"
           id={`${id}-arquivo`}
           ref={input}
           accept=".csv,text/csv,text/plain"
-          aria-describedby={`${id}-dica`}
+          aria-describedby={`${id}-dica ${id}-escolhido`}
           disabled={desativado}
           onChange={(evento) => lista.escolher(evento.target.files?.[0])}
         />
+        <label htmlFor={`${id}-arquivo`} className="btn btn-vidro vidro tecla btn-pequeno importacao-escolher">
+          {lista.arquivo ? 'Trocar arquivo CSV' : 'Escolher arquivo CSV'}
+        </label>
+        <span className="importacao-arquivo" id={`${id}-escolhido`}>
+          {lista.arquivo ? lista.arquivo.nome : 'Nenhum arquivo escolhido'}
+        </span>
         <button
           type="button"
           className="btn btn-vidro vidro tecla btn-pequeno"
