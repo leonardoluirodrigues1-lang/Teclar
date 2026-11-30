@@ -320,6 +320,23 @@ ul { list-style: none; }
   color: var(--cor-texto-fraco, #8a8a8a);
 }
 
+/* O card de login, aluno e cadastro fica na frente do anel claro do buraco
+   negro. Com o vidro da vitrine (6% de branco), o cinza fraco ali caía para
+   perto de 1:1. Fundo 70% preto e o texto de apoio em --cor-texto-suave:
+   no pior caso (branco puro atrás) o fundo fica em ~77/255, e #c4c4c4 dá
+   ~4,9:1. Especificidade: .zona-vitrine .painel (0,2,0) empata com o
+   .zona-vitrine .vidro e ganha por vir depois do vidro.css; o
+   .alto-contraste .vidro (preferencias.css, carregado por último) ainda
+   ganha deste. O rótulo do campo precisa de 0,3,0: o campos.css vem depois. */
+.zona-vitrine .painel { background: rgba(0, 0, 0, 0.70); }
+.painel .rotulo,
+.painel .descricao,
+.painel .campo .rotulo,
+.painel .ajuda-campo,
+.painel .btn-texto,
+.painel .linha-rodape { color: var(--cor-texto-suave, #c4c4c4); }
+.painel .btn-texto:hover { color: var(--cor-texto, #fff); }
+
 /* ---------------------------------------------------------------------------
    Responsivo
    ------------------------------------------------------------------------- */
