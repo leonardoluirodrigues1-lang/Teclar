@@ -41,7 +41,7 @@ await responderMock('POST', '/solo/sessoes', { ...medidas, exercicio_id: 'solo-0
 await responderMock('POST', '/solo/sessoes', { ...medidas, exercicio_id: 'solo-001', concluida: true }, leo);
 
 // Aluno: Caio concluiu o ex-prof-1 da turma-1; o próximo é o ex-prof-2.
-const { token: caio } = await responderMock('POST', '/auth/login', { codigo: 'K7M2QX', nome: 'Caio Ferreira', senha: 'aluno2026' }, null);
+const { token: caio } = await responderMock('POST', '/auth/aluno', { codigo: 'AL44' }, null);
 const sala = await responderMock('GET', '/aluno/salas/turma-1', undefined, caio);
 assert.deepEqual(sala.lista.filter((ex) => !ex.bloqueada).map((ex) => ex.id), ['ex-prof-1', 'ex-prof-2'], 'o concluído e o próximo');
 const noExercicio = (id, concluida) => ({ ...medidas, exercicio_id: id, turma_id: 'turma-1', concluida });

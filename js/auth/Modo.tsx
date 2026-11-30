@@ -5,7 +5,7 @@
 //   Solo / Professor -> o login de conta; o modo clicado fica guardado
 //                       (guarda.guardarModoEscolhido) e, ao entrar, a conta
 //                       vai direto para ele (também depois de criar conta).
-//   Aluno            -> a entrada do aluno (?aluno=1: código, nome e senha).
+//   Aluno            -> a entrada do aluno (?aluno=1: o código de acesso).
 // Quem já tem sessão de conta vê a mesma tela, com o "Olá, nome", e o clique
 // vai direto ao modo. Aluno logado não escolhe modo: o guarda o devolve à sala.
 //
@@ -27,7 +27,7 @@ import type { Modo } from '../nucleo/tipos.js';
 import { Modal } from '../componentes/ModalReact.js';
 import { ativarSaidaAoNavegar } from '../utils/movimento.js';
 
-// O login já aberto no formulário de aluno (código da turma, nome e senha).
+// O login já aberto no formulário de aluno (o código de acesso).
 const ROTA_LOGIN_ALUNO = `${ROTA_LOGIN}?aluno=1`;
 
 interface ConteudoCartao {
@@ -56,10 +56,10 @@ const CARTOES: Cartao[] = [
     nome: 'PROFESSOR',
     numero: '02',
     resumo: 'Turmas, exercícios e relatórios.',
-    // O que existe hoje: o aluno entra sozinho pelo código; a biblioteca
+    // O que existe hoje: cada aluno entra com o próprio código; a biblioteca
     // traz os exercícios do sistema; os relatórios têm gráficos.
     itens: [
-      'Turmas com código de entrada',
+      'Turmas com código por aluno',
       'Biblioteca com exercícios do sistema',
       'Relatórios com gráficos por turma e aluno',
     ],

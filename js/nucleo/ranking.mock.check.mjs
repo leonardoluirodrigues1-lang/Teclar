@@ -21,10 +21,8 @@ const { CONFIG } = await import('../config.js');
 CONFIG.ATRASO_MOCK = 0;
 const { responderMock } = await import('./mocks.js');
 
-// O aluno de teste da turma-2 (al-43) entra pelo código da turma, como na tela.
-const { token: tokenDoProf } = await responderMock('POST', '/auth/login', { email: 'prof@teclar.dev', senha: 'senha123' }, null);
-const { codigo } = await responderMock('GET', '/turmas/turma-2', undefined, tokenDoProf);
-const { token } = await responderMock('POST', '/auth/login', { codigo, nome: 'Ana Pires', senha: 'aluno2026' }, null);
+// O aluno de teste da turma-2 (al-43) entra pelo código de acesso dele, como na tela.
+const { token } = await responderMock('POST', '/auth/aluno', { codigo: 'AL43' }, null);
 
 const ranking = await responderMock('GET', '/turmas/turma-2/ranking', undefined, token);
 assert.deepEqual(ranking.map((l) => l.pontos), [146, 134, 132, 122, 118, 95, 86, 0], 'pontos e ordem da tabela');

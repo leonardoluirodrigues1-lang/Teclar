@@ -19,8 +19,8 @@ export type Mundo = 'solo' | 'escola';
 
 /**
  * De qual tabela o login veio. NÃO é coluna do banco: o back sabe porque
- * autenticou em Users (e-mail e senha) ou em Alunos (código da turma, nome
- * e senha).
+ * autenticou em Users (e-mail e senha) ou em alunosturmas (o código de
+ * acesso individual da matrícula).
  *   conta — Users. Acessa Solo E Professor.
  *   aluno — Alunos. Acessa só o mundo do aluno.
  */
@@ -39,7 +39,7 @@ export type Modo = 'solo' | 'professor';
 export interface TurmaDoUsuario {
   id: string;
   nome: string;
-  /** O código da turma (o do login), que Configurações > Conta mostra. */
+  /** O código da turma, que Configurações > Conta mostra (não é o do login). */
   codigo?: string;
 }
 
@@ -68,9 +68,6 @@ export interface Usuario {
   turmas?: TurmaDoUsuario[];
   /** Escola: turma em uso. Gravado por sessao.definirTurma(). */
   turmaAtiva?: string | null;
-  /** Aluno que entrou com a senha provisória e ainda não criou a dele
-   *  (POST /aluno/senha). Enquanto true, o guarda só abre aluno/senha.html. */
-  precisaTrocarSenha?: boolean;
   /** Tem foto de perfil (Configurações > Conta). Sem: as iniciais. */
   temFoto?: boolean;
   /** Só no front: a foto já baixada (data URL WEBP), guardada na sessão
@@ -84,24 +81,13 @@ export interface RespostaLogin {
   usuario: Usuario;
 }
 
-/** Corpo de POST /auth/login. Conta entra por e-mail; aluno entra pelo
- *  código da turma e pelo nome que o professor subiu — é a presença de
- *  `codigo` que diz ao back em qual tabela procurar. */
+/** Corpo de POST /auth/login: só conta (e-mail e senha). O aluno entra
+ *  pelo código de acesso individual, em POST /auth/aluno. */
 export interface CredenciaisEmail {
   email: string;
   senha: string;
 }
-export interface CredenciaisAluno {
-  codigo: string;
-  nome: string;
-  senha: string;
-}
-export type Credenciais = CredenciaisEmail | CredenciaisAluno;
-
-/** Resposta de GET /auth/turmas/:codigo — o passo 1 da entrada do aluno. */
-export interface TurmaDoCodigo {
-  nome: string;
-}
+export type Credenciais = CredenciaisEmail;
 
 /** Corpo de POST /auth/cadastro. */
 export interface DadosCadastro {
@@ -311,6 +297,9 @@ export interface Turma {
   totalExercicios: number;
   /** Texto pronto do back, ex.: "2026 · 1º semestre". A tela não monta. */
   periodo?: string;
+  /** O ano da turma, sem ele quando não foi informado. A importação por
+   *  CSV confere as linhas por ele. */
+  ano?: number;
   /** Semente do desenho da capa. Sem ela, a tela deriva uma do id. */
   capaSemente?: number;
   /** Tem imagem enviada pelo professor (GET /turmas/:id/capa). false: a
@@ -373,14 +362,13 @@ export interface Aluno {
   id: string;
   /** O nome que o professor subiu na lista. Sempre preenchido. */
   nome: string;
-  /** Data em que o nome entrou na lista (Alunos.Data_Cadastro). */
+  /** Data da matrícula (alunosturmas.DataMatricula). */
   entrouEm: string;
-  /** false: ainda não fez o primeiro acesso, ou o professor zerou a senha
-   *  (Alunos.SenhaHash NULL). O próximo login dele grava a senha. */
-  senhaDefinida: boolean;
-  /** Até quando vale a senha provisória (ISO); null sem provisória válida
-   *  (já usada, vencida ou nunca gerada). */
-  provisoriaAte: string | null;
+  /** Ainda não entrou com o código: "Aguardando primeiro acesso". */
+  aguardandoPrimeiroAcesso: boolean;
+  /** A matrícula já tem código de acesso. false: aluno de antes do código,
+   *  o professor emite o primeiro (POST /turmas/:id/alunos/:alunoId/codigo). */
+  temCodigo: boolean;
   totalSessoes: number;
   wpmMedio: number | null;
   precisaoMedia: number | null;
@@ -391,16 +379,15 @@ export interface Aluno {
 
 /** Resposta de POST /turmas/:id/alunos/importar. Importação parcial é
  *  permitida: cada nome da lista cai numa das três listas. */
-/** Resposta de POST /turmas/:id/alunos/:alunoId/senha-provisoria. A senha
+/** Resposta de POST /turmas/:id/alunos/:alunoId/codigo. O código de acesso
  *  em texto só sai aqui (e na importação), uma vez. */
-export interface SenhaProvisoriaGerada {
-  senhaProvisoria: string;
-  expiraEm: string;
+export interface CodigoEmitido {
+  codigo: string;
 }
 
 export interface ResultadoImportacao {
-  /** Cada aluno novo já nasce com uma senha provisória. */
-  adicionados: (Aluno & SenhaProvisoriaGerada)[];
+  /** Cada aluno novo já nasce com o código de acesso dele. */
+  adicionados: (Aluno & CodigoEmitido)[];
   /** Nomes que já estavam na turma, na forma em que estão gravados. */
   jaEstavam: string[];
   falhas: { nome: string; motivo: string }[];
@@ -715,7 +702,7 @@ export interface EvolucaoDoDia {
 /**
  * Uma linha da aba "Por aluno" (GET /turmas/:id/relatorio/alunos).
  *
- * Estende Aluno, então traz id, nome, senhaDefinida, totalSessoes,
+ * Estende Aluno, então traz id, nome, aguardandoPrimeiroAcesso, totalSessoes,
  * wpmMedio, precisaoMedia e ultimaAtividade, todos DESTA turma — na v8 o
  * aluno é de uma turma só, então são os mesmos números de
  * /turmas/:id/alunos.

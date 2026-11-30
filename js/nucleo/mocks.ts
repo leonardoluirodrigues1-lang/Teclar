@@ -33,37 +33,31 @@
 //                                        exercício (estado vazio). Solo:
 //                                        SEM campanha
 //
-// ENTRADAS DE ALUNO — "Sou aluno" no login: código da turma, nome e senha.
-// O aluno é POR TURMA (banco v8): a mesma pessoa em duas turmas são duas
-// linhas, cada uma com a sua senha e o seu histórico.
+// ENTRADAS DE ALUNO — "Sou aluno" no login: só o código de acesso da
+// matrícula. No mock o código é o id do aluno em maiúsculas, sem hífen
+// (codigoDeTeste): al-43 entra com AL43.
 //
-//   R8VD3K   Ana Pires     aluno2026   turma-2 (Reforço de digitação). O
-//                                      ALUNO DE TESTE: tudo feito (estrela
-//                                      no cartão), histórico de 10 sessões
-//                                      e SEXTO lugar no ranking de 8.
-//   K7M2QX   Ana Pires     aluno2026   turma-1 (9º Ano A — Manhã): falta
-//                                      exercício, e só 2 sessões concluídas
-//                                      (o relatório mostra quanto falta).
-//   D6YG2S   Ana Pires     aluno2026   turma-5 (de leo): nenhum feito.
-//   K7M2QX   Davi Moreira  davi26      ESQUECEU A SENHA: sem senha, com a
-//                                      provisória davi26 (uso único). Entra
-//                                      com precisaTrocarSenha e cria a dele
-//                                      em POST /aluno/senha. Até o F5.
+//   AL43     Ana Pires     turma-2 (Reforço de digitação). O ALUNO DE
+//                          TESTE: tudo feito (estrela no cartão), histórico
+//                          de 10 sessões e SEXTO lugar no ranking de 8.
+//   AL43T1   Ana Pires     turma-1 (9º Ano A — Manhã): falta exercício, e
+//                          só 2 sessões concluídas.
+//   AL43T5   Ana Pires     turma-5 (de leo): nenhum feito.
+//   AL45     Davi Moreira  turma-1: "Aguardando primeiro acesso".
 //
-// Código e nome não diferenciam maiúscula nem acento ("ana pires" entra),
-// como a collation do banco. Os demais alunos das turmas também entram com
-// aluno2026 (menos os de senha null, marcados em `alunos`).
+// A mesma pessoa em duas turmas são duas matrículas, cada uma com o seu
+// código e o seu histórico.
 //
 // O ALUNO NA V8 (DB_Teclar_v8.sql)
 //
 //   Alunos        ganha ClassID e perde UserID: o aluno nasce dentro da
 //                 turma, da lista de nomes que o professor sobe
-//                 (POST /turmas/:id/alunos/importar), sem senha e com uma provisória.
+//                 (POST /turmas/:id/alunos/importar), com o código de acesso dele.
 //   ClassMembers  saiu. Não há RP, convite nem e-mail de aluno.
 //   ClassesProf   ganha Codigo, gerado pelo back (gerarCodigo() imita).
 //
-// Quem esqueceu a senha não tem "esqueci minha senha": o professor gera
-// uma provisória (POST /turmas/:id/alunos/:alunoId/senha-provisoria).
+// Quem perdeu o código recebe outro do professor
+// (POST /turmas/:id/alunos/:alunoId/codigo); o anterior deixa de valer.
 //
 // DONO. ClassesProf e ExerciciosProf têm ProfessorID, e com conta única é
 // isso — e só isso — que faz uma conta ser professora. Toda turma e todo
@@ -93,7 +87,7 @@ import { CONFIG } from '../config.js';
 import { sequenciaDeDias } from '../utils/desempenho.js';
 import { ordemDoPercurso } from '../utils/percurso.js';
 import { LICOES, montarLicao } from './licoes.js';
-import { validarNome, validarSenha, validarSenhaAluno } from '../utils/validacao.js';
+import { validarNome, validarSenha } from '../utils/validacao.js';
 import type {
   Aluno,
   AnexoDoPost,
@@ -123,7 +117,7 @@ import type {
   DesempenhoNaTurma,
   LinhaDoRanking,
   ResultadoImportacao,
-  SenhaProvisoriaGerada,
+  CodigoEmitido,
   SalaDetalhe,
   SalaDoAluno,
   ExercicioDaSala,
@@ -263,36 +257,28 @@ type ExercicioMock = Exercicio & { arquivado?: true };
 // Uma linha da tabela Alunos (v8): o aluno DENTRO de uma turma. Só o que
 // a tabela guarda — os agregados (sessões, médias) saem das sessões na hora
 // da resposta (ver linhaDoAluno), nunca de um número escrito aqui.
-// `senha` em texto puro, como em CONTAS; null = SenhaHash NULL, o aluno
-// ainda não fez o primeiro acesso (ou o professor zerou).
+// `codigo` em texto puro (o mock não tem hash); null = matrícula de antes do
+// código de acesso. `entrou` false = "Aguardando primeiro acesso".
 interface AlunoMock {
   id: string;
   nome: string;
   entrouEm: string;
-  senha: string | null;
-  /** A senha provisória em texto (o mock não tem hash) e a validade (ISO). */
-  provisoria?: { senha: string; expira: string } | null;
+  codigo: string | null;
+  entrou: boolean;
 }
 
-const VALIDADE_DA_PROVISORIA_DIAS = 7;
-
-// Como o back (senha-do-aluno.ts): 6 letras e números sem os confundíveis.
-function novaProvisoria(): { senha: string; expira: string } {
-  const letras = 'abcdefghjkmnpqrstuvwxyz23456789';
-  let senha = '';
-  for (let i = 0; i < 6; i++) senha += letras[Math.floor(Math.random() * letras.length)];
-  const expira = new Date(Math.floor(Date.now() / 1000) * 1000 + VALIDADE_DA_PROVISORIA_DIAS * 86400000);
-  return { senha, expira: expira.toISOString() };
+// O código dos alunos de teste: o id em maiúsculas, sem hífen (al-43 -> AL43).
+function codigoDeTeste(id: string): string {
+  return id.replace(/-/g, '').toUpperCase();
 }
 
-function provisoriaValida(aluno: AlunoMock): boolean {
-  return aluno.senha === null && !!aluno.provisoria && Date.parse(aluno.provisoria.expira) > Date.now();
+// Como o back (codigo-de-acesso.ts): 8 letras e números sem os confundíveis.
+function novoCodigo(): string {
+  const letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let codigo = '';
+  for (let i = 0; i < 8; i++) codigo += letras[Math.floor(Math.random() * letras.length)];
+  return codigo;
 }
-
-// A senha dos alunos de teste. Segue a regra do primeiro acesso (6 a 20,
-// com letra e número), para ser uma senha que a entrada aceitaria gravar. Fica antes
-// de `dados` porque `dados` a usa ao ser montado.
-const SENHA_ALUNO_DE_TESTE = 'aluno2026';
 
 // ----------------------------------------------------------------------------
 // Os colegas do ranking da turma-2
@@ -362,7 +348,7 @@ function sessoesDoColega(colega: ColegaDoRanking): Sessao[] {
 // A linha do colega em Alunos. Os agregados dele saem das sessões geradas
 // acima, como os de qualquer aluno.
 function linhaDoColega(colega: ColegaDoRanking): AlunoMock {
-  return { id: colega.id, nome: colega.nome, entrouEm: '2026-02-10', senha: SENHA_ALUNO_DE_TESTE };
+  return { id: colega.id, nome: colega.nome, entrouEm: '2026-02-10', codigo: codigoDeTeste(colega.id), entrou: true };
 }
 
 export const dados: BancoMock = {
@@ -565,46 +551,38 @@ export const dados: BancoMock = {
 
   // Mapa turmaId -> linhas de Alunos (v8: o aluno nasce dentro da turma).
   // O `id` só existe nesta turma: Ana Pires está em três turmas e são três
-  // linhas, al-43-t1, al-43 e al-43-t5, cada uma com a sua senha e o seu
+  // linhas, al-43-t1, al-43 e al-43-t5, cada uma com o seu código e o seu
   // histórico. `entrouEm` é Alunos.Data_Cadastro. Nada de agregado aqui:
   // sai das sessões (linhaDoAluno).
   //
-  // Todos com senha (o aluno cria a dele ao entrar), menos o Davi (turma-1):
-  // ele esqueceu a dele e o professor gerou a provisória davi26.
+  // Todos já entraram, menos o Davi (turma-1): "Aguardando primeiro acesso".
   alunos: {
     'turma-1': [
-      { id: 'al-43-t1', nome: 'Ana Pires', entrouEm: '2026-02-01', senha: SENHA_ALUNO_DE_TESTE },
-      { id: 'al-44', nome: 'Caio Ferreira', entrouEm: '2026-02-01', senha: SENHA_ALUNO_DE_TESTE },
-      // Nunca treinou e está com a provisória: é a linha apagada, com travessão em
-      // todo número, e o caminho do "Crie sua senha" no login.
-      {
-        id: 'al-45',
-        nome: 'Davi Moreira',
-        entrouEm: '2026-02-24',
-        senha: null,
-        provisoria: { senha: 'davi26', expira: new Date(Date.now() + 365 * 86400000).toISOString() },
-      },
+      { id: 'al-43-t1', nome: 'Ana Pires', entrouEm: '2026-02-01', codigo: codigoDeTeste('al-43-t1'), entrou: true },
+      { id: 'al-44', nome: 'Caio Ferreira', entrouEm: '2026-02-01', codigo: codigoDeTeste('al-44'), entrou: true },
+      // Nunca entrou: é a linha apagada, com travessão em todo número.
+      { id: 'al-45', nome: 'Davi Moreira', entrouEm: '2026-02-24', codigo: codigoDeTeste('al-45'), entrou: false },
       // A de precisão média abaixo de 85%, o destaque discreto do
       // relatório. Treinou há 2 dias (ses-6), então entra em "alunos
       // ativos" em qualquer dia que a tela for aberta.
-      { id: 'al-49', nome: 'Marina Duarte Alves', entrouEm: '2026-02-05', senha: SENHA_ALUNO_DE_TESTE },
+      { id: 'al-49', nome: 'Marina Duarte Alves', entrouEm: '2026-02-05', codigo: codigoDeTeste('al-49'), entrou: true },
     ],
     'turma-2': [
-      { id: 'al-46', nome: 'Helena Rocha', entrouEm: '2026-02-10', senha: SENHA_ALUNO_DE_TESTE },
+      { id: 'al-46', nome: 'Helena Rocha', entrouEm: '2026-02-10', codigo: codigoDeTeste('al-46'), entrou: true },
       // O aluno de teste. Os colegas do ranking vêm logo abaixo, todos com
       // nome: é assim que se vê que o nome do quarto lugar em diante some
       // no BACK — ele existe aqui e não chega à tela do aluno.
-      { id: 'al-43', nome: 'Ana Pires', entrouEm: '2026-02-12', senha: SENHA_ALUNO_DE_TESTE },
+      { id: 'al-43', nome: 'Ana Pires', entrouEm: '2026-02-12', codigo: codigoDeTeste('al-43'), entrou: true },
       ...COLEGAS_DO_RANKING.map(linhaDoColega),
     ],
     // Vazia de propósito — ver o comentário em `turmas`.
     'turma-3': [],
     'turma-4': [
-      { id: 'al-47', nome: 'Igor Batista', entrouEm: '2026-03-02', senha: SENHA_ALUNO_DE_TESTE },
-      { id: 'al-48', nome: 'Júlia Campos', entrouEm: '2026-03-02', senha: SENHA_ALUNO_DE_TESTE },
+      { id: 'al-47', nome: 'Igor Batista', entrouEm: '2026-03-02', codigo: codigoDeTeste('al-47'), entrou: true },
+      { id: 'al-48', nome: 'Júlia Campos', entrouEm: '2026-03-02', codigo: codigoDeTeste('al-48'), entrou: true },
     ],
     // A turma de leo: só a Ana desta turma, que ainda não treinou nela.
-    'turma-5': [{ id: 'al-43-t5', nome: 'Ana Pires', entrouEm: '2026-03-12', senha: SENHA_ALUNO_DE_TESTE }],
+    'turma-5': [{ id: 'al-43-t5', nome: 'Ana Pires', entrouEm: '2026-03-12', codigo: codigoDeTeste('al-43-t5'), entrou: true }],
   },
 
   // 5 exercícios do professor (ExerciciosProf), no formato de GET
@@ -1297,8 +1275,8 @@ function exercicioVisivel(
 
 // A linha de Alunos como as rotas devolvem: o que a tabela guarda mais os
 // agregados das sessões dele, contados na hora. Média só das concluídas, e
-// null sem amostra — zero afirmaria "treinou e fez 0 PPM". A senha não sai:
-// só o senhaDefinida.
+// null sem amostra — zero afirmaria "treinou e fez 0 PPM". O código não sai:
+// só o temCodigo.
 function linhaDoAluno(turmaId: string, aluno: AlunoMock): Aluno {
   const minhas = sessoesDoAlunoNaTurma(turmaId, aluno.id);
   const concluidas = minhas.filter((s) => s.concluida);
@@ -1306,8 +1284,8 @@ function linhaDoAluno(turmaId: string, aluno: AlunoMock): Aluno {
     id: aluno.id,
     nome: aluno.nome,
     entrouEm: aluno.entrouEm,
-    senhaDefinida: aluno.senha !== null,
-    provisoriaAte: provisoriaValida(aluno) ? aluno.provisoria.expira : null,
+    aguardandoPrimeiroAcesso: !aluno.entrou,
+    temCodigo: aluno.codigo !== null,
     totalSessoes: minhas.length,
     wpmMedio: media(concluidas.map((s) => s.wpm)),
     precisaoMedia: media(concluidas.map((s) => s.precisao)),
@@ -1833,7 +1811,6 @@ interface Conta {
 // tela não pedir de novo.
 function usuarioDoAluno(turma: Turma, aluno: AlunoMock): Usuario {
   const usuario: Usuario = { id: aluno.id, nome: aluno.nome, tipo: 'aluno', turmas: [{ id: turma.id, nome: turma.nome, codigo: turma.codigo }] };
-  if (aluno.senha === null) usuario.precisaTrocarSenha = true;
   usuario.temFoto = Boolean(fotos[aluno.id]);
   return usuario;
 }
@@ -1892,60 +1869,25 @@ function usuarioDoToken(token: string | null | undefined): Usuario | null {
 
 // 401 sempre com a MESMA mensagem, existindo a conta ou não: dizer "e-mail
 // não cadastrado" entrega quem tem conta no sistema para quem perguntar.
-// O login do aluno segue a mesma regra (ver entrarComoAluno).
+// A entrada do aluno também: código que não existe é o mesmo 401 (entrarComCodigo).
 function exigirConta(conta: Conta | undefined): RespostaLogin {
   if (!conta) throw erro(401, 'Credenciais inválidas.', 'CREDENCIAIS');
   if (!conta.ativo) throw erro(403, 'Conta desativada.', 'CONTA_INATIVA');
   return sessaoDe(conta.usuario);
 }
 
-// Login do aluno: código da turma + nome + senha. Código, nome ou senha
-// errados dão o MESMO 401, para o login não dizer quem está em qual turma.
-// Sem senha própria, só a provisória válida entra, e uma vez só (o login a
-// apaga); o usuario volta com precisaTrocarSenha. `senha` já chega aparada.
-function entrarComoAluno(corpo: any, senha: string): RespostaLogin {
-  const codigo = String(corpo?.codigo ?? '').trim().toUpperCase();
-  const turma = dados.turmas.find((t) => t.codigo === codigo);
-  const chave = chaveDoNome(corpo?.nome);
-  const aluno = turma && (dados.alunos[turma.id] ?? []).find((a) => chaveDoNome(a.nome) === chave);
-  const confere = aluno && (aluno.senha !== null ? aluno.senha === senha : provisoriaValida(aluno) && aluno.provisoria.senha === senha);
-  if (!confere) {
-    throw erro(401, 'Código, nome ou senha não conferem.', 'CREDENCIAIS');
-  }
-  if (!turma.ativa) throw erro(403, 'Esta turma foi arquivada.', 'CONTA_INATIVA');
-  if (aluno.senha === null) aluno.provisoria = null; // uso único
-  return sessaoDe(usuarioDoAluno(turma, aluno));
-}
-
-// A turma do código, como o back: 404 se não existe, 403 se arquivada.
-function turmaAbertaDoCodigo(bruto: unknown): (typeof dados.turmas)[number] {
-  const codigo = String(bruto ?? '').trim().toUpperCase();
-  const turma = dados.turmas.find((t) => t.codigo === codigo);
-  if (!turma) throw erro(404, 'Não existe turma com esse código.', 'TURMA_NAO_ENCONTRADA');
-  if (!turma.ativa) throw erro(403, 'Esta turma foi arquivada.', 'TURMA_ARQUIVADA');
-  return turma;
-}
-
-// POST /auth/aluno: nome já na turma é login; nome novo é o primeiro
-// acesso e vira matrícula com a senha escolhida.
-function entrarNaTurma(corpo: any): RespostaLogin {
-  const turma = turmaAbertaDoCodigo(corpo?.codigo);
-  const senha = String(corpo?.senha ?? '').trim();
-  const nome = normalizarNome(corpo?.nome);
-  const lista = (dados.alunos[turma.id] ??= []);
-  const aluno = lista.find((a) => chaveDoNome(a.nome) === chaveDoNome(nome));
-  if (aluno) {
-    const confere = aluno.senha !== null ? aluno.senha === senha : provisoriaValida(aluno) && aluno.provisoria.senha === senha;
-    if (!confere) throw erro(401, 'Senha incorreta.', 'CREDENCIAIS');
-    if (aluno.senha === null) aluno.provisoria = null; // uso único
+// POST /auth/aluno: o código de acesso acha a matrícula (e a turma). Código
+// que não existe é 401; turma arquivada, 403. O primeiro acesso muda o estado.
+function entrarComCodigo(corpo: any): RespostaLogin {
+  const codigo = String(corpo?.codigo ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  for (const turma of dados.turmas) {
+    const aluno = (dados.alunos[turma.id] ?? []).find((a) => codigo !== '' && a.codigo === codigo);
+    if (!aluno) continue;
+    if (!turma.ativa) throw erro(403, 'Esta turma foi arquivada.', 'CONTA_INATIVA');
+    aluno.entrou = true;
     return sessaoDe(usuarioDoAluno(turma, aluno));
   }
-  const problema = validarNome(nome) ?? validarSenhaAluno(senha);
-  if (problema) throw erro(400, problema, 'DADOS_INVALIDOS');
-  const novo: AlunoMock = { id: gerarId('al'), nome, entrouEm: hoje(), senha, provisoria: null };
-  lista.push(novo);
-  turma.totalAlunos = lista.length;
-  return sessaoDe(usuarioDoAluno(turma, novo));
+  throw erro(401, 'Código de acesso inválido.', 'CREDENCIAIS');
 }
 
 // A sessão pelo id, só se for de quem pede: token de aluno lê as sessões
@@ -2041,9 +1983,7 @@ function campanhaDoToken(token: string | null | undefined): Campanha {
 
 const rotas: [string, RegExp, Handler][] = [
   // --- auth --------------------------------------------------------------
-  // Um endpoint só. O corpo é que diz a tabela: { codigo, nome, senha }
-  // vai em Alunos; { email, senha } vai em Users. O `tipo` da
-  // resposta é de onde a conta foi achada — não do que a tela mandou.
+  // Só conta (Users): { email, senha }. O aluno entra em POST /auth/aluno.
   [
     'POST',
     montarRegex('/auth/login'),
@@ -2051,8 +1991,6 @@ const rotas: [string, RegExp, Handler][] = [
       // As pontas da senha são aparadas, como o back faz: o cadastro não
       // aceita senha com espaço nas pontas, então nenhuma senha certa muda.
       const senha = String(corpo?.senha ?? '').trim();
-
-      if (corpo?.codigo !== undefined) return entrarComoAluno(corpo, senha);
 
       const email = normalizarEmail(corpo?.email);
       return exigirConta(CONTAS.find((c) => normalizarEmail(c.email) === email && c.senha === senha));
@@ -2103,14 +2041,13 @@ const rotas: [string, RegExp, Handler][] = [
       const usuario = usuarioDoToken(token);
       if (!usuario) throw erro(401, 'Token inválido ou expirado.', 'TOKEN_INVALIDO');
       if (usuario.tipo !== 'aluno') return usuario;
-      // Aluno: o precisaTrocarSenha é o de agora, não o do login.
+      // Aluno: o de agora (foto, turma), não o do login.
       const achado = alunoMockPorId(usuario.id);
       return achado ? usuarioDoAluno(achado.turma, achado.aluno) : usuario;
     },
   ],
   ['POST', montarRegex('/auth/logout'), () => null],
-  ['GET', montarRegex('/auth/turmas/:codigo'), (params) => ({ nome: turmaAbertaDoCodigo(decodeURIComponent(params[0])).nome })],
-  ['POST', montarRegex('/auth/aluno'), (params, corpo) => entrarNaTurma(corpo)],
+  ['POST', montarRegex('/auth/aluno'), (params, corpo) => entrarComCodigo(corpo)],
 
   // --- solo: a campanha do jogador logado (singular) ---------------------
   // Sem id na URL: o dono sai do token. Estas duas rotas substituíram a
@@ -2521,8 +2458,8 @@ const rotas: [string, RegExp, Handler][] = [
     },
   ],
 
-  // OBSOLETA (nenhuma tela chama): o aluno entra sozinho, POST /auth/aluno.
-  // Cada nome cai numa de três listas; uma falha não desfaz as outras.
+  // Cada nome cai numa de três listas; uma falha não desfaz as outras. Cada
+  // novo vira matrícula "Aguardando primeiro acesso", com o seu código.
   [
     'POST',
     montarRegex('/turmas/:turmaId/alunos/importar'),
@@ -2553,28 +2490,23 @@ const rotas: [string, RegExp, Handler][] = [
           resultado.jaEstavam.push(existente.nome);
           continue;
         }
-        const novo: AlunoMock = { id: gerarId('al'), nome, entrouEm: hoje(), senha: null, provisoria: novaProvisoria() };
+        const novo: AlunoMock = { id: gerarId('al'), nome, entrouEm: hoje(), codigo: novoCodigo(), entrou: false };
         lista.push(novo);
-        resultado.adicionados.push({
-          ...linhaDoAluno(turma.id, novo),
-          senhaProvisoria: novo.provisoria.senha,
-          expiraEm: novo.provisoria.expira,
-        });
+        resultado.adicionados.push({ ...linhaDoAluno(turma.id, novo), codigo: novo.codigo });
       }
       turma.totalAlunos = lista.length;
       return resultado;
     },
   ],
-  // Apaga a senha e grava uma provisória nova (a anterior deixa de valer).
+  // Emite o código (o primeiro, ou um novo: o anterior deixa de valer).
   [
     'POST',
-    montarRegex('/turmas/:turmaId/alunos/:alunoId/senha-provisoria'),
-    (params, corpo, token): SenhaProvisoriaGerada => {
+    montarRegex('/turmas/:turmaId/alunos/:alunoId/codigo'),
+    (params, corpo, token): CodigoEmitido => {
       const turma = turmaDaConta(params[0], token);
       const aluno = alunoDaTurma(turma.id, params[1]);
-      aluno.senha = null;
-      aluno.provisoria = novaProvisoria();
-      return { senhaProvisoria: aluno.provisoria.senha, expiraEm: aluno.provisoria.expira };
+      aluno.codigo = novoCodigo();
+      return { codigo: aluno.codigo };
     },
   ],
   [
@@ -3070,21 +3002,6 @@ const rotas: [string, RegExp, Handler][] = [
   // id de aluno: o aluno sai do TOKEN (alunoDoToken). Não há como pedir o
   // histórico de outra pessoa editando a URL — não existe parâmetro para
   // isso, que é a única forma segura de não existir o caminho.
-  // Cria a senha de quem entrou pela provisória. Quem já tem: 409.
-  [
-    'POST',
-    montarRegex('/aluno/senha'),
-    (params, corpo, token) => {
-      const achado = alunoMockPorId(alunoDoToken(token).id);
-      const senha = String(corpo?.novaSenha ?? '').trim();
-      const problema = validarSenhaAluno(senha);
-      if (problema) throw erro(400, problema, 'DADOS_INVALIDOS');
-      if (!achado || achado.aluno.senha !== null) throw erro(409, 'Você já criou a sua senha.', 'SENHA_JA_CRIADA');
-      achado.aluno.senha = senha;
-      achado.aluno.provisoria = null;
-      return null;
-    },
-  ],
   // Configurações > Conta: a foto de perfil, só a própria.
   [
     'PUT',
@@ -3126,23 +3043,6 @@ const rotas: [string, RegExp, Handler][] = [
     },
   ],
 
-  // Configurações > Conta. A senha atual errada é 400 (não 401, que derrubaria a sessão).
-  [
-    'PUT',
-    montarRegex('/aluno/senha'),
-    (params, corpo, token) => {
-      const achado = alunoMockPorId(alunoDoToken(token).id);
-      const senha = String(corpo?.novaSenha ?? '').trim();
-      const problema = validarSenhaAluno(senha);
-      if (problema) throw erro(400, problema, 'DADOS_INVALIDOS');
-      if (!achado || achado.aluno.senha !== String(corpo?.senhaAtual ?? '').trim()) {
-        throw erro(400, 'A senha atual não confere.', 'SENHA_ATUAL_INCORRETA');
-      }
-      achado.aluno.senha = senha;
-      achado.aluno.provisoria = null;
-      return null;
-    },
-  ],
   [
     'PATCH',
     montarRegex('/conta'),
@@ -3447,7 +3347,7 @@ const rotas: [string, RegExp, Handler][] = [
 // Rotas que não exigem token: são justamente as que o entregam (ou o
 // descartam). 401 nelas quer dizer "credencial errada", não "sessão morta".
 const ROTAS_PUBLICAS = ['/auth/login', '/auth/cadastro', '/auth/logout', '/auth/aluno'];
-const ehPublica = (caminho: string) => ROTAS_PUBLICAS.includes(caminho) || caminho.startsWith('/auth/turmas/');
+const ehPublica = (caminho: string) => ROTAS_PUBLICAS.includes(caminho);
 
 // O mock não valida assinatura nenhuma — só confere se o token tem a cara
 // dos que ele mesmo emite. Serve para uma coisa: dá para testar a sessão

@@ -6,17 +6,16 @@
 //     (js/nucleo/preferencias-cedo.ts). Valem na hora e em todas as páginas.
 //   · Conta: pela API. Todos trocam a foto de perfil. A conta (Solo e
 //     professor) troca o nome e a senha; o aluno vê o nome, a turma e o
-//     código e troca a senha da matrícula, com a regra, a dica e o medidor
-//     do "Crie sua senha".
+//     código da turma (ele entra pelo código de acesso, que não aparece aqui).
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { api } from '../nucleo/api.js';
 import { sessao } from '../nucleo/sessao.js';
 import { preferencias, type Preferencias, type Tamanho } from '../nucleo/preferencias.js';
-import { validarNome, validarSenha, validarSenhaAluno } from '../utils/validacao.js';
+import { validarNome, validarSenha } from '../utils/validacao.js';
 import { MENSAGENS } from '../auth/comum.js';
 import { imagemDaFoto } from '../utils/imagemDaCapa.js';
 import { Avatar, useMinhaFoto, useUsuarioAtual } from './Avatar.js';
-import { CampoSenha, ErroCampo, MedidorDeSenha, atributosDeErro, useErrosDeCampo, useForcaDaSenha } from '../auth/Formulario.js';
+import { CampoSenha, ErroCampo, atributosDeErro, useErrosDeCampo } from '../auth/Formulario.js';
 
 export type ModoDasConfiguracoes = 'solo' | 'professor' | 'aluno';
 
@@ -361,7 +360,7 @@ function ContaDoAluno() {
   const usuario = sessao.usuario();
   const turma = usuario?.turmas?.[0];
   return (
-    <Secao id="config-conta" titulo="Conta" intro="Você entra com o código da turma, o seu nome e a sua senha.">
+    <Secao id="config-conta" titulo="Conta" intro="Você entra com o seu código de acesso, que o professor entregou.">
       <FotoDePerfil />
       <dl className="config-dados">
         <div>
@@ -379,13 +378,7 @@ function ContaDoAluno() {
           </div>
         )}
       </dl>
-      <p className="config-opcao-texto">O nome é o seu login na turma (com o código e a senha), por isso ele não muda aqui.</p>
-      <FormSenha
-        regra={null}
-        nomeDoAluno={usuario?.nome ?? ''}
-        validarNova={(valor) => validarSenhaAluno(valor.trim())}
-        trocar={(atual, nova) => api.escola.aluno.trocarSenha(atual.trim(), nova.trim())}
-      />
+      <p className="config-opcao-texto">Perdeu o código, ou outra pessoa viu? Peça um novo ao professor: o antigo deixa de valer.</p>
     </Secao>
   );
 }
@@ -395,27 +388,23 @@ function ContaDoAluno() {
 const NAO_CONFEREM = 'As duas senhas não são iguais.';
 
 interface PropsFormSenha {
-  /** A regra da senha da conta, embaixo do campo. null: o aluno, com a dica de criança e o medidor. */
-  regra: string | null;
-  nomeDoAluno?: string;
+  /** A regra da senha da conta, embaixo do campo. */
+  regra: string;
   validarNova: (valor: string) => string | null;
   trocar: (atual: string, nova: string) => Promise<unknown>;
 }
 
-function FormSenha({ regra, nomeDoAluno = '', validarNova, trocar }: PropsFormSenha) {
+function FormSenha({ regra, validarNova, trocar }: PropsFormSenha) {
   const atual = useRef<HTMLInputElement>(null);
   const nova = useRef<HTMLInputElement>(null);
   const repetir = useRef<HTMLInputElement>(null);
-  const aluno = regra === null;
-  // O aluno apara a senha (como no login dele); a conta não.
-  const valor = (ref: typeof nova) => (aluno ? ref.current.value.trim() : ref.current.value);
+  const valor = (ref: typeof nova) => ref.current.value;
   const campos = useErrosDeCampo({
     atual: { ref: atual, checar: () => (valor(atual) === '' ? 'Digite a senha que você usa hoje.' : null) },
     nova: { ref: nova, checar: () => validarNova(nova.current.value) },
     repetir: { ref: repetir, checar: () => (valor(repetir) === valor(nova) ? null : NAO_CONFEREM) },
   });
   const refs = { atual, nova, repetir };
-  const forca = useForcaDaSenha(nova, () => nomeDoAluno);
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
@@ -432,8 +421,7 @@ function FormSenha({ regra, nomeDoAluno = '', validarNova, trocar }: PropsFormSe
     try {
       await trocar(valor(atual), valor(nova));
       for (const ref of [atual, nova, repetir]) ref.current.value = '';
-      forca.atualizar();
-      setAviso(aluno ? 'Pronto! Use a senha nova da próxima vez que entrar.' : 'Senha trocada.');
+      setAviso('Senha trocada.');
     } catch (excecao) {
       const codigo = (excecao as { codigo?: string })?.codigo;
       if (codigo === 'SENHA_ATUAL_INCORRETA') {
@@ -476,20 +464,15 @@ function FormSenha({ regra, nomeDoAluno = '', validarNova, trocar }: PropsFormSe
           id="campo-senha-nova"
           name="senha-nova"
           autoComplete="new-password"
-          describedBy={aluno ? 'medidor-senha-nova erro-senha-nova' : 'regra-senha-nova erro-senha-nova'}
+          describedBy="regra-senha-nova erro-senha-nova"
           idBotao="btn-ver-senha-nova"
           erro={campos.erros.nova}
           inputRef={nova}
           onBlur={() => campos.aoSair('nova')}
-          onInput={aluno ? forca.atualizar : undefined}
         />
-        {aluno ? (
-          <MedidorDeSenha id="medidor-senha-nova" forca={forca.forca} falta={forca.falta} />
-        ) : (
-          <p className="ajuda-campo" id="regra-senha-nova">
-            {regra}
-          </p>
-        )}
+        <p className="ajuda-campo" id="regra-senha-nova">
+          {regra}
+        </p>
         <ErroCampo id="erro-senha-nova" erro={campos.erros.nova} />
       </div>
       <div className="campo">

@@ -3,12 +3,10 @@
 // login. Um HTML só, dois formulários:
 //   Conta (padrão) -> e-mail e senha; depois cai na tela de modo (Solo ou
 //                     Professor), ou direto no último modo salvo
-//   Aluno          -> 2 passos: o código da turma (o back diz se existe e
-//                     mostra o nome dela) e depois nome completo + senha.
-//                     Nome novo na turma é o primeiro acesso: a senha
-//                     digitada vira a dele (POST /auth/aluno). O professor
-//                     não cadastra ninguém.
-// O de aluno é alcançado pelo "Sou aluno, tenho o código da turma", ou
+//   Aluno          -> um campo só, o código de acesso individual que o
+//                     professor entregou (POST /auth/aluno). O código diz
+//                     quem é o aluno e qual é a turma: sem nome, sem senha.
+// O de aluno é alcançado pelo "Sou aluno, tenho o código de acesso", ou
 // abre direto com ?aluno=1 (o cartão "Aluno" da tela de modo).
 //
 // A tela não decide quem a pessoa é: o `tipo` da resposta do back (de
@@ -29,16 +27,10 @@ import { sessao } from '../nucleo/sessao.js';
 import { guarda } from '../nucleo/guarda.js';
 import { criarToasts } from '../componentes/toast.js';
 
-import type { ErroDaApi, RespostaLogin } from '../nucleo/tipos.js';
-import {
-  validarEmail,
-  validarSenhaLogin,
-  validarNome,
-  validarCodigo,
-  normalizarCodigo,
-} from '../utils/validacao.js';
-import { mensagemDoErro, mensagemDoCodigo, mensagemDaEntrada, MENSAGENS } from './comum.js';
-import { useErrosDeCampo, atributosDeErro, ErroCampo, CampoEmail, CampoSenha, MedidorDeSenha, useForcaDaSenha, AvisoAcordando } from './Formulario.js';
+import type { RespostaLogin } from '../nucleo/tipos.js';
+import { validarEmail, validarSenhaLogin, validarCodigo, normalizarCodigo } from '../utils/validacao.js';
+import { mensagemDoErro, mensagemDaEntrada, MENSAGENS } from './comum.js';
+import { useErrosDeCampo, atributosDeErro, ErroCampo, CampoEmail, CampoSenha, AvisoAcordando } from './Formulario.js';
 import { ativarSaidaAoNavegar } from '../utils/movimento.js';
 
 type Modo = 'conta' | 'aluno';
@@ -70,16 +62,10 @@ function Login() {
   // Vindo do cadastro: o e-mail da conta nova (lido uma vez e apagado).
   const [contaCriada] = useState(lerContaCriada);
   const [erroAluno, setErroAluno] = useState('');
-  // Primeiro acesso do aluno: a senha que ele digitou acabou de ser gravada.
-  // O aviso fica entre o login e o dashboard, porque ele não tem e-mail para
-  // recuperar a senha: se esquecer, só o professor desbloqueia.
-
 
   const email = useRef<HTMLInputElement>(null);
   const senha = useRef<HTMLInputElement>(null);
   const codigo = useRef<HTMLInputElement>(null);
-  const nome = useRef<HTMLInputElement>(null);
-  const senhaAluno = useRef<HTMLInputElement>(null);
 
   // --- validação de campo ----------------------------------------------------
   // No blur e no envio. A cada tecla, não.
@@ -88,19 +74,8 @@ function Login() {
     email: { ref: email, checar: () => validarEmail(email.current.value) },
     senha: { ref: senha, checar: () => validarSenhaLogin(senha.current.value) },
     codigo: { ref: codigo, checar: () => validarCodigo(codigo.current.value) },
-    nome: { ref: nome, checar: () => validarNome(nome.current.value) },
-    // Só "não vazia": a tela não sabe se é o primeiro acesso, e uma senha
-    // antiga pode não seguir a regra de hoje. A regra vale no 400 do back.
-    senhaAluno: { ref: senhaAluno, checar: () => validarSenhaLogin(senhaAluno.current.value) },
   });
-  const refs = { email, senha, codigo, nome, senhaAluno };
-  // O nome digitado entra no medidor: "Não use o seu nome na senha."
-  const forca = useForcaDaSenha(senhaAluno, () => nome.current?.value ?? '');
-  // Quem é o aluno do passo 2, pelo que a API já respondeu a ESTE nome: a tela
-  // não pergunta antes (nenhuma rota diz quem está na turma). 401 "Senha
-  // incorreta." só sai para nome que existe; o 400 da regra, só para o
-  // primeiro acesso. Mexer no nome volta ao "?", com as duas frases.
-  const [quemEntra, setQuemEntra] = useState<'?' | 'novo' | 'antigo'>('?');
+  const refs = { email, senha, codigo };
 
   // O cadastro é só de conta: o aluno nasce da lista que o professor sobe.
   const hrefCadastro = ROTA_CADASTRO;
@@ -109,15 +84,13 @@ function Login() {
 
   // Foco no primeiro campo do formulário que está à vista — ao abrir e a
   // cada troca de modo (o que mostrarModo() fazia no fim).
-  // No aluno, o passo diz qual: o código (passo 1) ou o nome (passo 2).
-  const [turmaDoCodigo, setTurmaDoCodigo] = useState<{ codigo: string; nome: string } | null>(null);
   useEffect(() => {
     if (modo === 'conta') {
       if (contaCriada && email.current && email.current.value === '') email.current.value = contaCriada;
       (contaCriada ? senha : email).current?.focus();
     }
-    else (turmaDoCodigo ? nome : codigo).current?.focus();
-  }, [modo, turmaDoCodigo]);
+    else codigo.current?.focus();
+  }, [modo]);
 
   function mostrarModo(novo: Modo) {
     limparTudo();
@@ -139,11 +112,6 @@ function Login() {
   function aoEnviarConta(evento: FormEvent) {
     evento.preventDefault();
     entrarComConta();
-  }
-
-  function aoEnviarCodigo(evento: FormEvent) {
-    evento.preventDefault();
-    conferirCodigo();
   }
 
   function aoEnviarAluno(evento: FormEvent) {
@@ -180,38 +148,11 @@ function Login() {
     });
   }
 
-  // Passo 1: o código existe e a turma está aberta? Mostra o nome dela no passo 2.
-  async function conferirCodigo() {
-    if (enviando.current) return;
-    const comErro = campos.validar(['codigo']);
-    if (comErro) {
-      codigo.current.focus();
-      return;
-    }
-    enviando.current = true;
-    setOcupado(true);
-    limparErros();
-    const valor = normalizarCodigo(codigo.current.value);
-    try {
-      const { nome: nomeDaTurma } = await api.auth.turmaDoCodigo(valor);
-      setTurmaDoCodigo({ codigo: valor, nome: nomeDaTurma });
-    } catch (excecao) {
-      setErroAluno(mensagemDoCodigo(excecao));
-      codigo.current.focus();
-    } finally {
-      enviando.current = false;
-      setOcupado(false);
-    }
-  }
-
-  // Passo 2: nome novo na turma é o primeiro acesso (a senha digitada vira
-  // a dele); nome que já está é login normal.
+  // O aluno entra só com o código de acesso: o back acha a matrícula por ele.
   async function entrarComoAluno() {
     if (enviando.current) return;
-
-    const comErro = campos.validar(['nome', 'senhaAluno']);
-    if (comErro) {
-      refs[comErro].current.focus();
+    if (campos.validar(['codigo'])) {
+      codigo.current.focus();
       return;
     }
 
@@ -219,39 +160,17 @@ function Login() {
     setOcupado(true);
     limparErros();
     try {
-      const resposta = await api.auth.entrarNaTurma({
-        codigo: turmaDoCodigo.codigo,
-        // Maiúscula, acento e espaço repetido o back resolve: compara
-        // como o banco ("ana pires" acha "Ana Pires").
-        nome: nome.current.value.trim(),
-        // Aparada: nenhuma senha de aluno tem espaço nas pontas.
-        senha: senhaAluno.current.value.trim(),
-      });
+      const resposta = await api.auth.entrarComCodigo(normalizarCodigo(codigo.current.value));
       sessao.entrar(resposta);
       guarda.entrar();
+      // Não libera o botão: a página está sendo substituída.
     } catch (excecao) {
-      const erro = excecao as ErroDaApi;
-      if (erro?.name === 'ErroApi' && erro.status === 404) {
-        // A turma sumiu entre os passos: volta ao 1 com o motivo.
-        voltarAoCodigo();
-        setErroAluno(mensagemDoCodigo(excecao));
-      } else {
-        setErroAluno(mensagemDaEntrada(excecao, nome.current.value, senhaAluno.current.value));
-        if (erro?.name === 'ErroApi' && (erro.status === 401 || erro.status === 409)) setQuemEntra('antigo');
-        if (erro?.name === 'ErroApi' && erro.status === 400) setQuemEntra('novo');
-        senhaAluno.current.value = '';
-        forca.atualizar();
-        senhaAluno.current.focus();
-      }
+      setErroAluno(mensagemDaEntrada(excecao));
+      codigo.current.select();
+      codigo.current.focus();
       enviando.current = false;
       setOcupado(false);
     }
-  }
-
-  function voltarAoCodigo() {
-    limparTudo();
-    setTurmaDoCodigo(null);
-    setQuemEntra('?');
   }
 
   // Fluxo comum aos dois formulários: trava o botão, chama a API, grava a
@@ -266,8 +185,6 @@ function Login() {
       // O `tipo` da resposta (conta ou aluno) é o que roteia: o
       // guarda.entrar() lê daí o destino: aluno na sala dele, conta na tela de modo.
       sessao.entrar(resposta);
-      // Aluno que entrou com a senha provisória vai para "Crie sua senha"
-      // (o guarda decide, pelo usuario.precisaTrocarSenha).
       guarda.entrar();
       // Não libera o botão: a página está sendo substituída.
     } catch (excecao) {
@@ -334,7 +251,7 @@ function Login() {
         </form>
 
         <button type="button" className="btn-texto" id="btn-ir-aluno" onClick={irParaAluno}>
-          Sou aluno, tenho o código da turma
+          Sou aluno, tenho o código de acesso
         </button>
 
         <p className="linha-rodape">
@@ -345,18 +262,16 @@ function Login() {
         </p>
       </section>
 
-      {/* ===== Aluno: código da turma, nome e senha ===== */}
+      {/* ===== Aluno: só o código de acesso ===== */}
       <section id="modo-aluno" aria-labelledby="titulo-aluno" hidden={modo !== 'aluno'}>
         <p className="rotulo">Aluno</p>
         <h1 id="titulo-aluno">Entrar</h1>
-        {turmaDoCodigo === null ? (
-        <>
-        <p className="descricao">Digite o código da turma que o professor passou.</p>
+        <p className="descricao">Digite o código de acesso que o professor entregou para você.</p>
 
-        <form className="acoes formulario" id="form-codigo" noValidate onSubmit={aoEnviarCodigo}>
+        <form className="acoes formulario" id="form-aluno" noValidate onSubmit={aoEnviarAluno}>
           <div className="campo">
             <label className="rotulo" htmlFor="campo-codigo">
-              Código da turma
+              Código de acesso
             </label>
             <input
               type="text"
@@ -366,7 +281,7 @@ function Login() {
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
-              maxLength={16}
+              maxLength={20}
               aria-describedby="dica-codigo erro-codigo"
               required
               ref={codigo}
@@ -374,90 +289,9 @@ function Login() {
               {...atributosDeErro(campos.erros.codigo)}
             />
             <p className="ajuda-campo" id="dica-codigo">
-              Seis letras e números, ex.: AB12CD. Não sabe o seu? Peça ao professor.
+              Oito letras e números, ex.: AB12CD34. É seu: não passe para ninguém.
             </p>
             <ErroCampo id="erro-codigo" erro={campos.erros.codigo} />
-          </div>
-
-          <button type="submit" className="btn btn-solido tecla tecla-clara" id="btn-continuar-codigo" disabled={ocupado}>
-            {ocupado ? 'Procurando…' : 'Continuar'}
-          </button>
-          <p className="erro" id="erro-aluno" aria-live="polite">
-            {erroAluno}
-          </p>
-        </form>
-        </>
-        ) : (
-        <>
-        <p className="descricao" id="turma-escolhida">
-          Turma: <strong>{turmaDoCodigo.nome}</strong>{' '}
-          <button type="button" className="btn-texto" id="btn-trocar-codigo" onClick={voltarAoCodigo}>
-            Trocar código
-          </button>
-        </p>
-        <p className="descricao">
-          Primeira vez? Escreva seu nome completo e crie uma senha. Já entrou antes? Use o mesmo nome e a sua senha.
-        </p>
-
-        <form className="acoes formulario" id="form-aluno" noValidate onSubmit={aoEnviarAluno}>
-          <div className="campo">
-            <label className="rotulo" htmlFor="campo-nome-aluno">
-              Seu nome completo
-            </label>
-            <input
-              type="text"
-              name="username"
-              id="campo-nome-aluno"
-              autoComplete="username"
-              autoCapitalize="words"
-              maxLength={150}
-              aria-describedby="erro-nome-aluno"
-              required
-              ref={nome}
-              onBlur={() => campos.aoSair('nome')}
-              onInput={() => setQuemEntra('?')}
-              {...atributosDeErro(campos.erros.nome)}
-            />
-            <ErroCampo id="erro-nome-aluno" erro={campos.erros.nome} />
-          </div>
-
-          <div className="campo">
-            <label className="rotulo" htmlFor="campo-senha-aluno">
-              Senha
-            </label>
-            <CampoSenha
-              id="campo-senha-aluno"
-              name="senha"
-              autoComplete="current-password"
-              describedBy="medidor-senha-aluno erro-senha-aluno"
-              idBotao="btn-ver-senha-aluno"
-              erro={campos.erros.senhaAluno}
-              inputRef={senhaAluno}
-              onBlur={() => campos.aoSair('senhaAluno')}
-              onInput={forca.atualizar}
-            />
-            {/* Quem já entrou só precisa lembrar a senha: sem a dica de criar
-                nem o medidor. Sem saber ainda, as duas frases curtas. */}
-            <MedidorDeSenha
-              id="medidor-senha-aluno"
-              forca={quemEntra === 'antigo' ? null : forca.forca}
-              falta={forca.falta}
-              dica={
-                quemEntra === 'antigo' ? (
-                  'Digite a senha que você criou.'
-                ) : quemEntra === 'novo' ? undefined : (
-                  <span className="dicas-lado-a-lado">
-                    <span>
-                      <strong>Primeira vez?</strong> Invente uma senha com letras e números.
-                    </span>
-                    <span>
-                      <strong>Já entrou antes?</strong> Digite a senha que você criou.
-                    </span>
-                  </span>
-                )
-              }
-            />
-            <ErroCampo id="erro-senha-aluno" erro={campos.erros.senhaAluno} />
           </div>
 
           <button type="submit" className="btn btn-solido tecla tecla-clara" id="btn-entrar-aluno" disabled={ocupado}>
@@ -467,8 +301,6 @@ function Login() {
             {erroAluno}
           </p>
         </form>
-        </>
-        )}
 
         <button type="button" className="btn-texto" id="btn-ir-conta" onClick={irParaConta}>
           Não sou aluno

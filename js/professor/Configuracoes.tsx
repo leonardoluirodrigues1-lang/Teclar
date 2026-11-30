@@ -5,7 +5,7 @@
 // "Rever o tutorial" apaga a marca de "já visto" da conta
 // (sessao.esquecerTutorial('professor')) e leva às turmas, onde ele aparece.
 // (A "entrada como aluno" da conta saiu com o banco v8: conta não tem RP; o
-// aluno entra pelo código da turma.)
+// aluno entra pelo código de acesso dele.)
 
 import { createRoot } from 'react-dom/client';
 import { guarda } from '../nucleo/guarda.js';

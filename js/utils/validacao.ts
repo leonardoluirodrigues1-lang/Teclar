@@ -16,8 +16,6 @@ export const LIMITES = {
   NOME_MAX: 150,
   EMAIL_MAX: 150,
   SENHA_MIN: 8,
-  SENHA_ALUNO_MIN: 6,
-  SENHA_ALUNO_MAX: 20,
   TURMA_MIN: 3,
   TURMA_MAX: 100,
   EXERCICIO_TITULO_MIN: 3,
@@ -143,10 +141,9 @@ export function validarTempoLimite(valor: unknown): Validacao {
 // não seguir a regra de hoje. Só se confere que o campo não está vazio —
 // quem julga o resto é o back.
 
-// A senha do login é aparada nas pontas, a de conta e a de aluno: quem cola
-// a senha costuma trazer um espaço ou uma quebra de linha junto. A de conta
-// não pode ter espaço nas pontas desde o cadastro (validarSenha); a de aluno
-// é gravada já aparada no primeiro acesso, então também nunca tem.
+// A senha do login é aparada nas pontas: quem cola a senha costuma trazer
+// um espaço ou uma quebra de linha junto. A de conta não pode ter espaço
+// nas pontas desde o cadastro (validarSenha).
 
 /** Campo de senha do login: só não pode estar vazio. Só espaço conta como
  *  vazio, porque é aparado antes de ir para o back (ver Login.tsx). */
@@ -154,67 +151,18 @@ export function validarSenhaLogin(valor: unknown): Validacao {
   return String(valor ?? '').trim().length === 0 ? 'Informe a senha.' : null;
 }
 
-/**
- * Senha de ALUNO: de 6 a 20 caracteres, com pelo menos uma letra e um
- * número (a mesma regra de back/src/autenticacao/senha-do-aluno.ts, com as
- * mesmas mensagens). Conta-se depois de aparar as pontas, porque é assim
- * que ela vai para o back e é gravada. Vale no primeiro acesso e no "Crie
- * sua senha". A senha de CONTA continua em validarSenha.
- */
-export function validarSenhaAluno(valor: unknown): Validacao {
-  const senha = String(valor ?? '').trim();
-  const faltam = LIMITES.SENHA_ALUNO_MIN - senha.length;
-  if (faltam > 0) return faltam === 1 ? 'Falta 1 caractere.' : `Faltam ${faltam} caracteres.`;
-  if (senha.length > LIMITES.SENHA_ALUNO_MAX) return 'A senha pode ter no máximo 20 caracteres.';
-  if (!/\p{L}/u.test(senha)) return 'Coloque pelo menos uma letra.';
-  if (!TEM_NUMERO.test(senha)) return 'Coloque pelo menos um número.';
-  return null;
-}
+// --- Código de acesso (o login do aluno) ------------------------------------
+// O back gera o código de cada matrícula: 8 caracteres de A-Z e 2-9. Quem o
+// copia do papel digita com espaço, hífen ou minúsculo; tudo vira a forma do
+// banco antes de validar e antes de enviar. Se o código existe, quem diz é o
+// back (401).
 
-export type ForcaDaSenha = 'fraca' | 'boa' | 'forte';
-
-// Senhas que toda criança tenta primeiro.
-const OBVIAS = ['123456', '1234567', '12345678', 'abc123', 'senha1', 'senha123', 'teclar1', 'qwerty1'];
-
-/**
- * O medidor do primeiro acesso: fraca / boa / forte e, em linguagem
- * simples, o que falta. Fraca = fora da regra, óbvia ou com o próprio nome
- * (só a regra impede salvar). Forte = 10 ou mais, com maiúscula e
- * minúscula ou um símbolo.
- */
-export function forcaDaSenhaAluno(valor: unknown, nome: unknown = ''): { forca: ForcaDaSenha; falta: string | null } {
-  const senha = String(valor ?? '').trim();
-  const problema = validarSenhaAluno(senha);
-  if (problema) return { forca: 'fraca', falta: problema };
-  const minuscula = senha.toLowerCase();
-  if (OBVIAS.includes(minuscula)) return { forca: 'fraca', falta: 'Essa é fácil de adivinhar. Invente outra.' };
-  const partesDoNome = String(nome ?? '')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((parte) => parte.length >= 3);
-  if (partesDoNome.some((parte) => minuscula.includes(parte))) {
-    return { forca: 'fraca', falta: 'Não use o seu nome na senha.' };
-  }
-  const misturada = (/\p{Lu}/u.test(senha) && /\p{Ll}/u.test(senha)) || /[^\p{L}\d]/u.test(senha);
-  if (senha.length >= 10 && misturada) return { forca: 'forte', falta: null };
-  return { forca: 'boa', falta: 'Para ficar forte: 10 ou mais, com uma letra maiúscula ou um símbolo (! ? #).' };
-}
-
-// --- Código da turma (o login do aluno) -------------------------------------
-// O back gera o código ao criar a turma: 6 caracteres de A-Z e 2-9. Quem o
-// copia da lousa digita com espaço ou minúsculo; os dois viram a forma do
-// banco antes de validar e antes de enviar. O formato não é conferido aqui
-// além do tamanho: código errado é o mesmo 401 de senha errada.
-
-/** " k7m 2qx" -> "K7M2QX". Tira todo espaço e põe em maiúscula. */
+/** " ab12-cd34" -> "AB12CD34". Tira espaço e hífen e põe em maiúscula. */
 export function normalizarCodigo(valor: unknown): string {
-  return String(valor ?? '').replace(/\s+/g, '').toUpperCase();
+  return String(valor ?? '').replace(/[\s-]+/g, '').toUpperCase();
 }
 
-/** Código da turma: obrigatório, até 12 caracteres (o VARCHAR(12)). */
+/** Código de acesso do aluno: obrigatório. Se existe, quem diz é o back. */
 export function validarCodigo(valor: unknown): Validacao {
-  const codigo = normalizarCodigo(valor);
-  if (codigo.length === 0) return 'Informe o código da turma.';
-  if (codigo.length > 12) return 'O código da turma tem no máximo 12 caracteres.';
-  return null;
+  return normalizarCodigo(valor).length === 0 ? 'Informe o código de acesso.' : null;
 }

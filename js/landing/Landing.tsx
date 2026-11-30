@@ -85,7 +85,7 @@ function Hero() {
           </a>
           {/* Atalho do aluno: a mesma entrada do cartão "Aluno" do modo.html. */}
           <a className="btn btn-aluno" href="pages/login.html?aluno=1">
-            Sou aluno · entrar com código da turma
+            Sou aluno · entrar com código de acesso
           </a>
         </div>
       </div>
@@ -222,11 +222,11 @@ function Landing() {
             PROFESSOR E ALUNO
           </p>
           <p className="body" data-split="" data-delay="180">
-            O professor cria a turma, passa um código para os alunos, atribui exercícios (os dele ou os
+            O professor cria a turma, importa a lista de alunos, atribui exercícios (os dele ou os
             prontos do TECLAR) e acompanha cada um nos relatórios.
           </p>
           <p className="body" data-split="" data-delay="240">
-            O aluno entra com o código da turma, o nome e uma senha que ele mesmo cria.
+            Cada aluno entra com o próprio código de acesso, que o professor entrega.
           </p>
         </div>
       </section>
