@@ -108,7 +108,8 @@ CREATE TABLE teclardb_v10.professoresturmas (
     CONSTRAINT fk_professores_turmas_turma FOREIGN KEY (ClassID)
         REFERENCES teclardb_v10.classesprof(ClassID) ON DELETE CASCADE,
     CONSTRAINT fk_professores_turmas_conta FOREIGN KEY (ProfessorID)
-        REFERENCES teclardb_v10.users(ID) ON DELETE RESTRICT
+        REFERENCES teclardb_v10.users(ID) ON DELETE RESTRICT,
+    CONSTRAINT uq_professores_turmas_par UNIQUE (ClassID, ProfessorID)  -- alvo da FK de alunosturmas
 ) ENGINE=InnoDB;
 
 -- Identificador usado pelo backend, inclusive no token do aluno.
@@ -116,25 +117,35 @@ CREATE TABLE teclardb_v10.alunos (
     ID VARCHAR(100) PRIMARY KEY
 ) ENGINE=InnoDB;
 
--- As credenciais pertencem à matrícula. Para outra turma, crie outro ID.
--- O login busca a turma por Codigo e a matrícula por (ClassID, Nome).
+-- A matrícula: um aluno em uma turma. O mesmo AlunoID pode estar em turmas
+-- diferentes; o par (ClassID, AlunoID) é único (a chave primária).
+-- O aluno entra só com o código individual da matrícula: o login acha a
+-- linha por TokenHash (SHA-256 do código; o código em si nunca é guardado).
 CREATE TABLE teclardb_v10.alunosturmas (
     ClassID VARCHAR(100) NOT NULL,
     AlunoID VARCHAR(100) NOT NULL,
+    ProfessorID VARCHAR(100) NOT NULL,       -- quem matriculou; tem de ser o responsável (FK no par)
     Nome VARCHAR(150) NOT NULL,
-    SenhaHash VARCHAR(255) NULL,             -- NULL até o aluno criar a senha dele
-    SenhaProvisoriaHash VARCHAR(255) NULL,   -- bcrypt da senha provisória do professor; uso único (o login apaga)
-    SenhaProvisoriaExpira TIMESTAMP NULL,    -- validade da provisória
-    Data_Cadastro TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    TokenHash CHAR(64) NULL,                 -- SHA-256 em hexa do código de acesso; NULL = sem código emitido
+    SenhaHash VARCHAR(255) NULL,             -- sem uso desde o código de acesso (fica pelo histórico)
+    SenhaProvisoriaHash VARCHAR(255) NULL,   -- sem uso desde o código de acesso
+    SenhaProvisoriaExpira TIMESTAMP NULL,    -- sem uso desde o código de acesso
+    DataMatricula TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PrimeiroAcesso TIMESTAMP NULL,           -- NULL = "Aguardando primeiro acesso"
     Ativo BOOLEAN NOT NULL DEFAULT TRUE,
     Foto MEDIUMBLOB NULL,                    -- foto de perfil da matrícula: WEBP quadrado de até 256×256 e 50 KB; NULL = as iniciais
     PRIMARY KEY (ClassID, AlunoID),
-    CONSTRAINT uq_alunos_turmas_aluno UNIQUE (AlunoID),
+    INDEX idx_alunos_turmas_aluno (AlunoID),
     CONSTRAINT uq_aluno_turma_nome UNIQUE (ClassID, Nome),
+    CONSTRAINT uq_alunos_turmas_token UNIQUE (TokenHash),
     CONSTRAINT fk_alunos_turmas_turma FOREIGN KEY (ClassID)
         REFERENCES teclardb_v10.classesprof(ClassID) ON DELETE RESTRICT,
     CONSTRAINT fk_alunos_turmas_aluno FOREIGN KEY (AlunoID)
-        REFERENCES teclardb_v10.alunos(ID) ON DELETE CASCADE
+        REFERENCES teclardb_v10.alunos(ID) ON DELETE CASCADE,
+    CONSTRAINT fk_alunos_turmas_professor FOREIGN KEY (ProfessorID)
+        REFERENCES teclardb_v10.users(ID) ON DELETE RESTRICT,
+    CONSTRAINT fk_alunos_turmas_responsavel FOREIGN KEY (ClassID, ProfessorID)
+        REFERENCES teclardb_v10.professoresturmas(ClassID, ProfessorID) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE teclardb_v10.exerciciosprof (

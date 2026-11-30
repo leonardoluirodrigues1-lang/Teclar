@@ -10,19 +10,19 @@ datasource db {
 }
 
 model alunos {
-  ID           String        @id @db.VarChar(100)
-  alunosturmas alunosturmas?
+  ID           String         @id @db.VarChar(100)
+  alunosturmas alunosturmas[]
 }
 
 model atribuicoesprof {
-  ClassID         String         @db.VarChar(100)
-  ExerciseID      String         @db.VarChar(100)
-  Data_Atribuicao DateTime?      @default(now()) @db.DateTime(0)
-  Prazo           DateTime?      @db.DateTime(0)
-  Repeticoes      Int            @default(1)
+  ClassID          String            @db.VarChar(100)
+  ExerciseID       String            @db.VarChar(100)
+  Data_Atribuicao  DateTime?         @default(now()) @db.DateTime(0)
+  Prazo            DateTime?         @db.DateTime(0)
+  Repeticoes       Int               @default(1)
   atribuicoesposts atribuicoesposts?
-  classesprof     classesprof    @relation(fields: [ClassID], references: [ClassID], onDelete: Cascade, onUpdate: NoAction, map: "atribuicoesprof_ibfk_1")
-  exerciciosprof  exerciciosprof @relation(fields: [ExerciseID], references: [ExerciseID], onDelete: Cascade, onUpdate: NoAction, map: "atribuicoesprof_ibfk_2")
+  classesprof      classesprof       @relation(fields: [ClassID], references: [ClassID], onDelete: Cascade, onUpdate: NoAction, map: "atribuicoesprof_ibfk_1")
+  exerciciosprof   exerciciosprof    @relation(fields: [ExerciseID], references: [ExerciseID], onDelete: Cascade, onUpdate: NoAction, map: "atribuicoesprof_ibfk_2")
 
   @@id([ClassID, ExerciseID])
   @@index([ExerciseID], map: "ExerciseID")
@@ -161,48 +161,47 @@ model users {
   Ativo             Boolean?            @default(true)
   Administrador     Boolean             @default(false)
   Foto              Bytes?              @db.MediumBlob
+  alunosturmas      alunosturmas[]
   campanhassolo     campanhassolo?
   exerciciosprof    exerciciosprof[]
   professoresturmas professoresturmas[]
 }
 
 model alunosturmas {
-  ClassID       String         @db.VarChar(100)
-  AlunoID       String         @unique(map: "uq_alunos_turmas_aluno") @db.VarChar(100)
-  Nome          String         @db.VarChar(150)
-  SenhaHash     String?        @db.VarChar(255)
-  SenhaProvisoriaHash   String?   @db.VarChar(255)
-  SenhaProvisoriaExpira DateTime? @db.Timestamp(0)
-  Data_Cadastro DateTime?      @default(now()) @db.Timestamp(0)
-  Ativo         Boolean        @default(true)
-  Foto          Bytes?         @db.MediumBlob
-  alunos        alunos         @relation(fields: [AlunoID], references: [ID], onDelete: Cascade, onUpdate: NoAction, map: "fk_alunos_turmas_aluno")
-  classesprof   classesprof    @relation(fields: [ClassID], references: [ClassID], onUpdate: NoAction, map: "fk_alunos_turmas_turma")
-  sessionsprof  sessionsprof[]
+  ClassID               String            @db.VarChar(100)
+  AlunoID               String            @db.VarChar(100)
+  ProfessorID           String            @db.VarChar(100)
+  Nome                  String            @db.VarChar(150)
+  TokenHash             String?           @unique(map: "uq_alunos_turmas_token") @db.Char(64)
+  SenhaHash             String?           @db.VarChar(255)
+  SenhaProvisoriaHash   String?           @db.VarChar(255)
+  SenhaProvisoriaExpira DateTime?         @db.Timestamp(0)
+  DataMatricula         DateTime?         @default(now()) @db.Timestamp(0)
+  PrimeiroAcesso        DateTime?         @db.Timestamp(0)
+  Ativo                 Boolean           @default(true)
+  Foto                  Bytes?            @db.MediumBlob
+  alunos                alunos            @relation(fields: [AlunoID], references: [ID], onDelete: Cascade, onUpdate: NoAction, map: "fk_alunos_turmas_aluno")
+  users                 users             @relation(fields: [ProfessorID], references: [ID], onUpdate: NoAction, map: "fk_alunos_turmas_professor")
+  professoresturmas     professoresturmas @relation(fields: [ClassID, ProfessorID], references: [ClassID, ProfessorID], onUpdate: NoAction, map: "fk_alunos_turmas_responsavel")
+  classesprof           classesprof       @relation(fields: [ClassID], references: [ClassID], onUpdate: NoAction, map: "fk_alunos_turmas_turma")
+  sessionsprof          sessionsprof[]
 
   @@id([ClassID, AlunoID])
   @@unique([ClassID, Nome], map: "uq_aluno_turma_nome")
+  @@index([ProfessorID], map: "fk_alunos_turmas_professor")
+  @@index([ClassID, ProfessorID], map: "fk_alunos_turmas_responsavel")
+  @@index([AlunoID], map: "idx_alunos_turmas_aluno")
 }
 
 model professoresturmas {
-  ClassID     String      @id @db.VarChar(100)
-  ProfessorID String      @db.VarChar(100)
-  users       users       @relation(fields: [ProfessorID], references: [ID], onUpdate: NoAction, map: "fk_professores_turmas_conta")
-  classesprof classesprof @relation(fields: [ClassID], references: [ClassID], onDelete: Cascade, onUpdate: NoAction, map: "fk_professores_turmas_turma")
+  ClassID      String         @id @db.VarChar(100)
+  ProfessorID  String         @db.VarChar(100)
+  alunosturmas alunosturmas[]
+  users        users          @relation(fields: [ProfessorID], references: [ID], onUpdate: NoAction, map: "fk_professores_turmas_conta")
+  classesprof  classesprof    @relation(fields: [ClassID], references: [ClassID], onDelete: Cascade, onUpdate: NoAction, map: "fk_professores_turmas_turma")
 
+  @@unique([ClassID, ProfessorID], map: "uq_professores_turmas_par")
   @@index([ProfessorID], map: "idx_professores_turmas_professor")
-}
-
-enum exerciciossolo_Dificuldade {
-  facil
-  medio
-  dificil
-}
-
-enum exerciciosprof_Dificuldade {
-  facil
-  medio
-  dificil
 }
 
 model atribuicoesposts {
@@ -212,9 +211,9 @@ model atribuicoesposts {
   Instrucoes        String?             @db.Text
   AbertoEm          DateTime?           @db.DateTime(0)
   DataAtualizacao   DateTime?           @default(now()) @updatedAt @db.DateTime(0)
-  atribuicoesprof   atribuicoesprof     @relation(fields: [ClassID, ExerciseID], references: [ClassID, ExerciseID], onDelete: Cascade, onUpdate: NoAction, map: "fk_posts_atribuicao")
-  atribuicoeslinks  atribuicoeslinks[]
   atribuicoesanexos atribuicoesanexos[]
+  atribuicoeslinks  atribuicoeslinks[]
+  atribuicoesprof   atribuicoesprof     @relation(fields: [ClassID, ExerciseID], references: [ClassID, ExerciseID], onDelete: Cascade, onUpdate: NoAction, map: "fk_posts_atribuicao")
 
   @@id([ClassID, ExerciseID])
 }
@@ -243,4 +242,16 @@ model atribuicoesanexos {
   atribuicoesposts atribuicoesposts @relation(fields: [ClassID, ExerciseID], references: [ClassID, ExerciseID], onDelete: Cascade, onUpdate: NoAction, map: "fk_anexos_post")
 
   @@index([ClassID, ExerciseID], map: "idx_anexos_post")
+}
+
+enum exerciciossolo_Dificuldade {
+  facil
+  medio
+  dificil
+}
+
+enum exerciciosprof_Dificuldade {
+  facil
+  medio
+  dificil
 }
