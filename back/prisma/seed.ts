@@ -25,13 +25,14 @@
 // O aluno segue o banco v10: é uma matrícula (alunosturmas) com nome e
 // histórico próprios, e entra só com o código de acesso dela (POST
 // /auth/aluno). O banco guarda o SHA-256 do código; os códigos da demo são
-// fixos e conhecidos (CODIGOS abaixo). Todos já entraram, menos o Davi,
-// que está "Aguardando primeiro acesso".
+// sorteados a cada seed, como na importação, e impressos no fim (turma —
+// aluno — código). Todos já entraram, menos o Davi, que está "Aguardando
+// primeiro acesso".
 //
 // As credenciais estão no README do back.
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
-import { hashDoCodigo } from '../src/autenticacao/codigo-de-acesso.js';
+import { gerarCodigoDeAcesso } from '../src/autenticacao/codigo-de-acesso.js';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { configuracaoDoBanco } from '../src/banco/configuracao-do-banco.js';
@@ -347,50 +348,59 @@ function atribuicao(turmaId: string, exercicioId: string, data: string) {
 }
 
 // Os alunos do mock, turma por turma (banco v10: cada aluno é uma matrícula
-// em alunosturmas). `codigo` é o código de acesso da matrícula (vira hash);
-// `entrou` false é quem ainda não fez o primeiro acesso.
+// em alunosturmas). `entrou` false é quem ainda não fez o primeiro acesso.
 //
 // Ana Pires está em TRÊS turmas, e são três matrículas independentes —
 // al-43-t1, al-43 e al-43-t5 —, cada uma com o seu código e o seu
 // histórico. O código é o que diz qual delas entra.
 const ALUNOS = [
   // turma-1 (K7M2QX): a dos relatórios. Davi ainda não entrou.
-  { id: 'al-43-t1', turma: 'turma-1', nome: 'Ana Pires', matricula: '2026-02-01', codigo: 'TECANA23', entrou: true },
-  { id: 'al-44', turma: 'turma-1', nome: 'Caio Ferreira', matricula: '2026-02-01', codigo: 'TECCAF23', entrou: true },
-  { id: 'al-45', turma: 'turma-1', nome: 'Davi Moreira', matricula: '2026-02-24', codigo: 'TECDAV23', entrou: false },
-  { id: 'al-49', turma: 'turma-1', nome: 'Marina Duarte Alves', matricula: '2026-02-05', codigo: 'TECMAR23', entrou: true },
+  { id: 'al-43-t1', turma: 'turma-1', nome: 'Ana Pires', matricula: '2026-02-01', entrou: true },
+  { id: 'al-44', turma: 'turma-1', nome: 'Caio Ferreira', matricula: '2026-02-01', entrou: true },
+  { id: 'al-45', turma: 'turma-1', nome: 'Davi Moreira', matricula: '2026-02-24', entrou: false },
+  { id: 'al-49', turma: 'turma-1', nome: 'Marina Duarte Alves', matricula: '2026-02-05', entrou: true },
   // turma-2 (R8VD3K): a do aluno de teste (al-43) e dos colegas do ranking.
-  { id: 'al-46', turma: 'turma-2', nome: 'Helena Rocha', matricula: '2026-02-10', codigo: 'TECHER24', entrou: true },
-  { id: 'al-43', turma: 'turma-2', nome: 'Ana Pires', matricula: '2026-02-12', codigo: 'TECANA24', entrou: true },
-  { id: 'al-50', turma: 'turma-2', nome: 'Bruno Sato', matricula: '2026-02-10', codigo: 'TECBRU24', entrou: true },
-  { id: 'al-51', turma: 'turma-2', nome: 'Carla Nunes', matricula: '2026-02-10', codigo: 'TECCAR24', entrou: true },
-  { id: 'al-52', turma: 'turma-2', nome: 'Diego Ramos', matricula: '2026-02-10', codigo: 'TECDRA24', entrou: true },
-  { id: 'al-53', turma: 'turma-2', nome: 'Elisa Prado', matricula: '2026-02-10', codigo: 'TECEPR24', entrou: true },
-  { id: 'al-54', turma: 'turma-2', nome: 'Fábio Mendes', matricula: '2026-02-10', codigo: 'TECFAB24', entrou: true },
-  { id: 'al-55', turma: 'turma-2', nome: 'Gabriela Luz', matricula: '2026-02-10', codigo: 'TECGAB24', entrou: true },
+  { id: 'al-46', turma: 'turma-2', nome: 'Helena Rocha', matricula: '2026-02-10', entrou: true },
+  { id: 'al-43', turma: 'turma-2', nome: 'Ana Pires', matricula: '2026-02-12', entrou: true },
+  { id: 'al-50', turma: 'turma-2', nome: 'Bruno Sato', matricula: '2026-02-10', entrou: true },
+  { id: 'al-51', turma: 'turma-2', nome: 'Carla Nunes', matricula: '2026-02-10', entrou: true },
+  { id: 'al-52', turma: 'turma-2', nome: 'Diego Ramos', matricula: '2026-02-10', entrou: true },
+  { id: 'al-53', turma: 'turma-2', nome: 'Elisa Prado', matricula: '2026-02-10', entrou: true },
+  { id: 'al-54', turma: 'turma-2', nome: 'Fábio Mendes', matricula: '2026-02-10', entrou: true },
+  { id: 'al-55', turma: 'turma-2', nome: 'Gabriela Luz', matricula: '2026-02-10', entrou: true },
   // turma-4 (H3ZT6B).
-  { id: 'al-47', turma: 'turma-4', nome: 'Igor Batista', matricula: '2026-03-02', codigo: 'TECBAT26', entrou: true },
-  { id: 'al-48', turma: 'turma-4', nome: 'Júlia Campos', matricula: '2026-03-02', codigo: 'TECJUC26', entrou: true },
+  { id: 'al-47', turma: 'turma-4', nome: 'Igor Batista', matricula: '2026-03-02', entrou: true },
+  { id: 'al-48', turma: 'turma-4', nome: 'Júlia Campos', matricula: '2026-03-02', entrou: true },
   // turma-5 (D6YG2S), de leo: a terceira Ana.
-  { id: 'al-43-t5', turma: 'turma-5', nome: 'Ana Pires', matricula: '2026-03-12', codigo: 'TECANA25', entrou: true },
+  { id: 'al-43-t5', turma: 'turma-5', nome: 'Ana Pires', matricula: '2026-03-12', entrou: true },
 ];
 
-async function inserirAlunos(tx: Transacao): Promise<void> {
+// Um aluno da demo com o código sorteado para ele, para a lista do fim.
+interface CodigoDaDemo {
+  turma: string;
+  nome: string;
+  codigo: string;
+}
+
+async function inserirAlunos(tx: Transacao): Promise<CodigoDaDemo[]> {
   // v10: o ID em alunos e a matrícula (nome, código, datas) em alunosturmas.
   // O ProfessorID é o responsável pela turma (o mesmo de professoresturmas).
   const responsavel = new Map(TURMAS.map((turma) => [turma.id, turma.professor]));
+  const codigos = ALUNOS.map(() => gerarCodigoDeAcesso());
   await tx.alunos.createMany({ data: ALUNOS.map((aluno) => ({ ID: aluno.id })) });
   await tx.alunosturmas.createMany({
-    data: ALUNOS.map((aluno) => ({
+    data: ALUNOS.map((aluno, i) => ({
       AlunoID: aluno.id,
       ClassID: aluno.turma,
       ProfessorID: responsavel.get(aluno.turma) as string,
       Nome: aluno.nome,
-      TokenHash: hashDoCodigo(aluno.codigo),
+      TokenHash: codigos[i].hash,
       DataMatricula: meioDiaEmBrasilia(aluno.matricula),
       PrimeiroAcesso: aluno.entrou ? meioDiaEmBrasilia(aluno.matricula) : null,
     })),
   });
+  const nomeDaTurma = new Map(TURMAS.map((turma) => [turma.id, turma.nome]));
+  return ALUNOS.map((aluno, i) => ({ turma: nomeDaTurma.get(aluno.turma) ?? aluno.turma, nome: aluno.nome, codigo: codigos[i].codigo }));
 }
 
 // Sessões tiradas do mock (mesmos ids e números). Cobrem o que os
@@ -543,6 +553,7 @@ async function semear(): Promise<void> {
   // propósito, e a transação deve ficar aberta o mínimo possível.
   const hashDasContas = await bcrypt.hash(SENHA_DAS_CONTAS, CUSTO_BCRYPT);
 
+  let codigos: CodigoDaDemo[] = [];
   try {
     // Uma transação só: se qualquer insert falhar, a limpeza também é
     // desfeita, e o banco não fica pela metade.
@@ -554,7 +565,7 @@ async function semear(): Promise<void> {
         await inserirSolo(tx);
         await inserirExercicios(tx);
         await inserirTurmas(tx);
-        await inserirAlunos(tx);
+        codigos = await inserirAlunos(tx);
         await inserirSessoes(tx);
       },
       // O padrão do Prisma é 5 s; 76 upserts de lição + o resto passam disso
@@ -562,6 +573,11 @@ async function semear(): Promise<void> {
       { timeout: 120_000 },
     );
     console.log('Seed concluído. Credenciais no README do back.');
+    // Só depois do commit: código impresso de uma transação desfeita não entraria.
+    console.log('\nCódigos de acesso dos alunos da demo (mudam a cada seed):');
+    for (const { turma, nome, codigo } of codigos) {
+      console.log(`  ${turma} — ${nome} — ${codigo}`);
+    }
   } finally {
     await banco.$disconnect();
   }

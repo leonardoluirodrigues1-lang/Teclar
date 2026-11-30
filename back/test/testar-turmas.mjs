@@ -34,6 +34,7 @@
 // sessões deles, gravadas pela rota POST /sessoes). O npm run seed apaga
 // tudo.
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 
 const URL = 'http://localhost:3000/api';
@@ -75,7 +76,7 @@ const loginProf = await chamar('POST', '/auth/login', { email: 'prof@teclar.dev'
 confere('login do professor de teste (u-2)', loginProf.status === 200);
 const prof = loginProf.corpo.token;
 
-const loginAluno = await chamar('POST', '/auth/aluno', { codigo: 'TECANA23' });
+const loginAluno = await chamar('POST', '/auth/aluno', { codigo: await codigoDoSeed('turma-1', 'al-43-t1') });
 confere('login do aluno de teste', loginAluno.status === 200);
 const aluno = loginAluno.corpo.token;
 

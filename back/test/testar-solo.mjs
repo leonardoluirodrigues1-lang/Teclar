@@ -28,6 +28,7 @@
 // dist/): o CASCADE leva a campanha e as sessões junto.
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 import { randomUUID } from 'node:crypto';
 import { BancoService } from '../dist/banco/banco.service.js';
@@ -83,7 +84,7 @@ assert.equal(cadastro.status, 200, 'cadastro da conta de teste');
 const novo = cadastro.corpo.token;
 const contaNova = cadastro.corpo.usuario.id;
 const leo = await entrar({ email: 'leo@teclar.dev', senha: 'senha123' });
-const aluno = await entrar({ codigo: 'TECANA23' });
+const aluno = await entrar({ codigo: await codigoDoSeed('turma-1', 'al-43-t1') });
 
 // ============================================================================
 // 401 e 403

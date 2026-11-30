@@ -80,8 +80,7 @@ as contas criadas pelo cadastro ficam intactas (ver `back/README.md`).
 | Professor | `prof@teclar.dev` | `senha123` |
 | Solo | `leo@teclar.dev` | `senha123` |
 | Administradora | `ana@teclar.dev` | `senha123` |
-| Aluno | código de acesso `TECANA24` (Ana Pires, turma-2) | — |
-| Aluno (aguardando primeiro acesso) | código de acesso `TECDAV23` (Davi Moreira, turma-1) | — |
+| Aluno | o código de acesso que o `npm run seed` imprime (ex.: Ana Pires, Reforço de digitação) | — |
 
 A lista completa está em `back/README.md`.
 

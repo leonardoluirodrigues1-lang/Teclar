@@ -23,6 +23,7 @@
 // apaga o que ele cria.
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 import { randomUUID } from 'node:crypto';
 import { BancoService } from '../dist/banco/banco.service.js';
@@ -104,7 +105,7 @@ const banco = new BancoService();
 const agora = Date.now();
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const anaDoSeed = await entrar({ codigo: 'TECANA23' });
+const anaDoSeed = await entrar({ codigo: await codigoDoSeed('turma-1', 'al-43-t1') });
 
 // Preparo: a turma, três exercícios atribuídos e seis alunos.
 const texto = 'Um texto qualquer com mais de vinte letras.';

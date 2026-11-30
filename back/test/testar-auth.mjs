@@ -37,6 +37,7 @@
 // O npm run seed apaga todas.
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 import { spawnSync } from 'node:child_process';
 import { JwtService } from '@nestjs/jwt';
@@ -153,7 +154,7 @@ confere(
   r.status === 200 && JSON.stringify(r.corpo) === JSON.stringify(loginConta.corpo.usuario),
 );
 
-const loginAluno = await chamar('POST', '/aluno', { codigo: 'TECANA23' });
+const loginAluno = await chamar('POST', '/aluno', { codigo: await codigoDoSeed('turma-1', 'al-43-t1') });
 confere('eu: login do aluno de teste', loginAluno.status === 200);
 r = await chamar('GET', '/eu', null, loginAluno.corpo.token);
 confere(

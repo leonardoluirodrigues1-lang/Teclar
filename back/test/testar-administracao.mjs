@@ -23,6 +23,7 @@
 // (para o CATEGORIA_EM_USO), que o npm run seed apaga.
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 import { BancoService } from '../dist/banco/banco.service.js';
 
@@ -66,7 +67,7 @@ const agora = Date.now();
 
 const admin = await entrar({ email: 'ana@teclar.dev', senha: 'senha123' });
 const comum = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const aluno = await entrar({ codigo: 'TECANA23' });
+const aluno = await entrar({ codigo: await codigoDoSeed('turma-1', 'al-43-t1') });
 
 // ============================================================================
 // Leituras: qualquer token

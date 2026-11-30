@@ -20,6 +20,7 @@
 // dela sobrevivem aos dois seeds (é isso que o teste prova); quem as apaga,
 // no fim, é o limpar-testes (test/limpar-no-fim.mjs).
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 import { execSync } from 'node:child_process';
 
@@ -125,10 +126,10 @@ seed();
 const demoOriginal = await retratoDaDemo();
 confere('a demo do seed tem as turmas do prof', demoOriginal.turmas.some((t) => t.id === 'turma-1'));
 // Os alunos da demo têm códigos fixos: a Júlia entra com o dela.
-await exigir('Júlia entra com o código da demo', chamar('POST', '/auth/aluno', { codigo: 'TECJUC26' }));
+await exigir('Júlia entra com o código da demo', chamar('POST', '/auth/aluno', { codigo: await codigoDoSeed('turma-4', 'al-48') }));
 // A Ana da demonstração (turma-2) treinou nos 3 dias até ontem: vê a própria estrela de 3+ dias.
 {
-  const ana = await exigir('a Ana da turma-2 entra', chamar('POST', '/auth/aluno', { codigo: 'TECANA24' }));
+  const ana = await exigir('a Ana da turma-2 entra', chamar('POST', '/auth/aluno', { codigo: await codigoDoSeed('turma-2', 'al-43') }));
   const ranking = await exigir('ranking da turma-2', chamar('GET', '/turmas/turma-2/ranking', undefined, ana.token));
   const linha = ranking.find((l) => l.voce);
   confere('a Ana da turma-2 tem 3 dias seguidos (ontem, anteontem e o dia antes) e segue em 7º', linha.diasSeguidos === 3 && linha.posicao === 7);

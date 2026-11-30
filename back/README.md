@@ -172,17 +172,19 @@ seu código, e o código diz quem entra e em qual turma. O mesmo nome em duas
 turmas são duas matrículas, cada uma com o seu código e o seu histórico.
 O código não diferencia maiúscula e ignora espaço e hífen ("tecana24" entra).
 
-| Código de acesso | Aluno | Situação |
-| --- | --- | --- |
-| `TECANA24` | Ana Pires (turma-2) | O aluno de teste (3 sessões, nos 3 dias até ontem: 3 dias seguidos e a estrela "Mandou bem!") |
-| `TECANA23` | Ana Pires (turma-1) | **Outra** Ana, outro histórico (2 sessões) |
-| `TECANA25` | Ana Pires (turma-5, de leo) | A terceira Ana |
-| `TECDAV23` | Davi Moreira (turma-1) | **Aguardando primeiro acesso** até entrar |
+Os códigos são **sorteados a cada `npm run seed`**, como na importação, e o
+seed imprime a lista no fim (turma — aluno — código). Perdeu a lista: o
+professor emite outro na aba Alunos (ou rode o seed de novo).
 
-Os outros: turma-1 Caio `TECCAF23` e Marina `TECMAR23`; turma-2 Helena
-`TECHER24`, Bruno `TECBRU24`, Carla `TECCAR24`, Diego `TECDRA24`, Elisa
-`TECEPR24`, Fábio `TECFAB24` e Gabriela `TECGAB24`; turma-4 Igor `TECBAT26`
-e Júlia `TECJUC26`. A turma-8 (`P4WN8R`) está arquivada e não tem alunos.
+| Aluno | Situação |
+| --- | --- |
+| Ana Pires (Reforço de digitação, turma-2) | O aluno de teste (3 sessões, nos 3 dias até ontem: 3 dias seguidos e a estrela "Mandou bem!") |
+| Ana Pires (9º Ano A — Manhã, turma-1) | **Outra** Ana, outro histórico (2 sessões) |
+| Ana Pires (Oficina de digitação, turma-5, de leo) | A terceira Ana |
+| Davi Moreira (turma-1) | **Aguardando primeiro acesso** até entrar |
+
+Os outros: turma-1 Caio e Marina; turma-2 Helena, Bruno, Carla, Diego,
+Elisa, Fábio e Gabriela; turma-4 Igor e Júlia. A turma-8 (`P4WN8R`) está arquivada e não tem alunos.
 Para ver o 403 de turma arquivada:
 `UPDATE ClassesProf SET Ativa = FALSE WHERE Codigo = 'D6YG2S';` e rode o
 seed de novo para voltar.

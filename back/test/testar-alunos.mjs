@@ -28,6 +28,7 @@
 // o npm run seed apaga.
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { codigoDoSeed } from './codigo-do-seed.mjs';
 import './limpar-no-fim.mjs'; // apaga as contas teste-/solo- no fim
 import { createHash, randomUUID } from 'node:crypto';
 import { BancoService } from '../dist/banco/banco.service.js';
@@ -76,7 +77,8 @@ const banco = new BancoService();
 const sha256 = (texto) => createHash('sha256').update(texto).digest('hex');
 
 const prof = await entrar({ email: 'prof@teclar.dev', senha: 'senha123' });
-const aluno = await entrar({ codigo: 'TECANA23' });
+const codigoDaAnaT1 = await codigoDoSeed('turma-1', 'al-43-t1');
+const aluno = await entrar({ codigo: codigoDaAnaT1 });
 
 // A turma do teste, do professor u-2.
 let r = await chamar('POST', '/turmas', { nome: `Teste alunos ${Date.now()}`, semestre: 1 }, prof);
@@ -250,13 +252,13 @@ confere('primeiro código: a lista mostra temCodigo true', (await linhaDe(debora
 confere('primeiro código: entra na matrícula dela', (await entrarComCodigo(r.corpo.codigo)).corpo?.usuario?.id === debora.id);
 
 // Ana Pires tem uma matrícula por turma: cada uma com o seu código, e trocar
-// o desta turma não mexe no da turma-1 (o código do seed continua).
-r = await entrarComCodigo('TECANA23');
+// o desta turma não mexe no da turma-1.
+r = await entrarComCodigo(codigoDaAnaT1);
 confere('Ana: o código da turma-1 abre a matrícula da turma-1', r.status === 200 && r.corpo.usuario.id === 'al-43-t1' && r.corpo.usuario.turmas[0].id === 'turma-1');
 r = await entrarComCodigo(ana.codigo);
 confere('Ana: o código desta turma abre a matrícula desta turma', r.status === 200 && r.corpo.usuario.id === ana.id && r.corpo.usuario.turmas[0].id === turma.id);
 await emitir(ana);
-confere('Ana: trocar o desta turma não mexe no da turma-1', (await entrarComCodigo('TECANA23')).status === 200);
+confere('Ana: trocar o desta turma não mexe no da turma-1', (await entrarComCodigo(codigoDaAnaT1)).status === 200);
 
 // ============================================================================
 // DELETE .../alunos/:alunoId — e o CASCADE nas sessões
@@ -289,6 +291,10 @@ confere(
 // 404: turma de outro professor (turma-5 é de u-1) e aluno de outra turma
 // ============================================================================
 
+// O hash dos dois alunos de fora antes dos 404: depois, tem de ser o mesmo.
+const hashAntes = new Map(
+  (await banco.alunosturmas.findMany({ where: { AlunoID: { in: ['al-44', 'al-43-t5'] } } })).map((a) => [a.AlunoID, a.TokenHash]),
+);
 const ROTAS_DA_TURMA_5 = [
   ['GET', '/turmas/turma-5/alunos'],
   ['POST', '/turmas/turma-5/alunos/importar', { nomes: ['Intruso'] }],
@@ -310,8 +316,8 @@ for (const [metodo, sufixo] of [['DELETE', ''], ['POST', '/codigo'], ['GET', '/d
 
 const intactos = await banco.alunosturmas.findMany({ where: { AlunoID: { in: ['al-44', 'al-43-t5'] } } });
 confere(
-  'os 404 não mexeram em ninguém (al-44 e al-43-t5 com o código do seed)',
-  intactos.length === 2 && intactos.find((a) => a.AlunoID === 'al-44').TokenHash === sha256('TECCAF23') && intactos.find((a) => a.AlunoID === 'al-43-t5').TokenHash === sha256('TECANA25'),
+  'os 404 não mexeram em ninguém (al-44 e al-43-t5 com o mesmo código de antes)',
+  intactos.length === 2 && intactos.every((a) => a.TokenHash !== null && a.TokenHash === hashAntes.get(a.AlunoID)),
 );
 confere('nada foi importado na turma-5', (await banco.alunosturmas.count({ where: { ClassID: 'turma-5', Nome: 'Intruso' } })) === 0);
 
