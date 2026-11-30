@@ -160,7 +160,11 @@ confere('alunos.importar devolve o código de acesso de cada um', importacao.adi
 const codigoDaBia = importacao.adicionados.find((a) => a.nome === 'Bia Teste').codigo;
 confere('alunos.importar de novo não duplica', (await api.alunos.importar(turma.id, ['Bia Teste'])).jaEstavam.join() === 'Bia Teste');
 const alunos = await api.alunos.daTurma(turma.id);
-confere('alunos.daTurma em ordem alfabética, sem o código', alunos.map((a) => a.nome).join() === 'Bia Teste,Caio Teste' && alunos.every((a) => a.temCodigo === true && !('codigo' in a)));
+confere(
+  'alunos.daTurma em ordem alfabética, com o código de cada um sempre à vista',
+  alunos.map((a) => a.nome).join() === 'Bia Teste,Caio Teste' &&
+    alunos.every((a) => a.temCodigo === true && a.codigo === importacao.adicionados.find((x) => x.id === a.id).codigo),
+);
 const bia = alunos[0];
 const caio = alunos[1];
 

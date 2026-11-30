@@ -79,7 +79,11 @@ async function retratoDaDemo() {
   const detalhe = {};
   for (const turma of turmas) {
     detalhe[turma.id] = {
-      alunos: await exigir(`alunos de ${turma.id}`, chamar('GET', `/turmas/${turma.id}/alunos`, null, prof)),
+      // O código é sorteado a cada seed: no retrato, só se ele aparece.
+      alunos: (await exigir(`alunos de ${turma.id}`, chamar('GET', `/turmas/${turma.id}/alunos`, null, prof))).map(({ codigo, ...a }) => ({
+        ...a,
+        codigoVisivel: /^[A-Z2-9]{8}$/.test(codigo),
+      })),
       atribuicoes: await exigir(`atribuições de ${turma.id}`, chamar('GET', `/turmas/${turma.id}/atribuicoes`, null, prof)),
     };
   }
