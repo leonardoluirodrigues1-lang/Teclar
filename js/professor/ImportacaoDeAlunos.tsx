@@ -1,12 +1,12 @@
-// ImportacaoDeAlunos.tsx — "Importar alunos por CSV", nos dois lugares em
-// que o professor cadastra alunos:
-//   ModalCriarTurma      o formulário "Criar turma" (Minhas turmas): nome,
-//                        ano, semestre e, se quiser, o arquivo. Cria a turma
+// ImportacaoDeAlunos.tsx — os lugares em que o professor cadastra alunos:
+//   ModalCriarTurma      Minhas turmas › "Criar turma" (nome, ano e semestre:
+//                        a turma nasce vazia) e "Criar turma com CSV" (o
+//                        mesmo formulário + o arquivo). Com CSV, cria a turma
 //                        e importa as linhas válidas; se a importação falhar,
 //                        tenta de novo na turma já criada.
 //   ModalImportarAlunos  Alunos › "Importar alunos por CSV" de uma turma
 //                        existente: a turma aberta é o destino.
-// Os dois usam o mesmo leitor (utils/listaDeAlunos.ts), a mesma prévia
+// Os dois de CSV usam o mesmo leitor (utils/listaDeAlunos.ts), a mesma prévia
 // (CampoDaLista) e o mesmo resultado (ResultadoDaImportacao), com os
 // códigos de acesso dos novos para copiar ou imprimir. Quem cria a matrícula
 // e gera o código é o back; os códigos ficam sempre na aba Alunos.
@@ -357,10 +357,13 @@ type Etapa =
   | { tipo: 'falhou'; turma: Turma; mensagem: string };
 
 export function ModalCriarTurma({
+  comCsv,
   toasts,
   aoCriar,
   aoFechar,
 }: {
+  /** true: "Criar turma com CSV", com a importação; false: só a turma. */
+  comCsv: boolean;
   toasts: Toasts;
   /** A turma nova, para a grade mostrar já (antes da importação acabar). */
   aoCriar: (turma: Turma) => void;
@@ -490,8 +493,12 @@ export function ModalCriarTurma({
           <option value="2">2º semestre</option>
         </select>
 
-        <CampoDaLista lista={lista} destino={destino} desativado={ocupado} />
-        <p className="ajuda-campo">Sem arquivo, a turma nasce vazia: dá para importar depois, na aba Alunos.</p>
+        {comCsv && (
+          <>
+            <CampoDaLista lista={lista} destino={destino} desativado={ocupado} />
+            <p className="ajuda-campo">Sem arquivo, a turma nasce vazia: dá para importar depois, na aba Alunos.</p>
+          </>
+        )}
       </form>
     );
   } else if (etapa.tipo === 'falhou') {
@@ -518,14 +525,14 @@ export function ModalCriarTurma({
     conteudo = resultado ? (
       <ResultadoDaImportacao nomeDaTurma={turma.nome ?? ''} resultado={resultado} recusadas={recusadasDa(lista.leitura)} toasts={toasts} />
     ) : (
-      <p>Turma criada sem alunos. Para cadastrar, use Alunos › Importar alunos por CSV na página da turma.</p>
+      <p>Turma criada sem alunos. Para cadastrar, use Importar alunos por CSV na aba Alunos da turma.</p>
     );
   }
 
   return (
     <Modal
       eyebrow={etapa.tipo === 'formulario' ? 'Nova turma' : 'Turma criada'}
-      titulo={etapa.tipo === 'formulario' ? 'Criar turma' : etapa.turma.nome ?? 'Turma'}
+      titulo={etapa.tipo === 'formulario' ? (comCsv ? 'Criar turma com CSV' : 'Criar turma') : etapa.turma.nome ?? 'Turma'}
       acoes={acoes}
       rolaPorDentro
       aoAbrir={() => campoNome.current?.focus()}

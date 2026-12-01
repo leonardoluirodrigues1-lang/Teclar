@@ -224,6 +224,13 @@ input.sr-only.sr-only {
   gap: var(--e-4, 16px);
   margin-top: var(--espaco-secao, 32px);
 }
+/* Mais de um botão no cabeçalho ("Criar turma com CSV" + "Criar turma"):
+   juntos à direita, sem quebrar o rótulo. */
+.cabecalho-acoes {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--e-3, 12px);
+}
 
 .titulo {
   font-size: 26px;

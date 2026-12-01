@@ -79,8 +79,10 @@ const PAGINAS = [
   ['/pages/modo.html'],
   ['/pages/modo.html', 'prof'],
   ['/pages/professor/turmas.html', 'prof'],
-  // O "Criar turma" aberto, com um CSV na prévia (uma linha boa, uma de outra turma).
-  ['/pages/professor/turmas.html?criar', 'prof', `document.getElementById('btn-criar').click()`, ESCOLHER_CSV],
+  // O "Criar turma" simples (nome, ano e semestre) e o "Criar turma com CSV",
+  // com um CSV na prévia (uma linha boa, uma de outra turma).
+  ['/pages/professor/turmas.html?criar', 'prof', `document.getElementById('btn-criar').click()`],
+  ['/pages/professor/turmas.html?criar-com-csv', 'prof', `document.getElementById('btn-criar-com-csv').click()`, ESCOLHER_CSV],
   ['/pages/professor/turma.html?turma=turma-2&aba=atividades', 'prof'],
   ['/pages/professor/turma.html?turma=turma-2&aba=alunos', 'prof'],
   ['/pages/professor/turma.html?turma=turma-2&aba=alunos&importar', 'prof', `document.getElementById('btn-importar-alunos').click()`, ESCOLHER_CSV],

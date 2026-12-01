@@ -63,7 +63,8 @@ type Carga =
 // Qual modal está aberto, e para qual turma. `chave` muda a cada abertura
 // (ver ModalReact.tsx): reabrir durante a saída do anterior monta um novo.
 type ModalAberto =
-  | { tipo: 'criar'; chave: number; opener: HTMLElement }
+  // comCsv: o "Criar turma com CSV" (nome, ano, semestre e a importação).
+  | { tipo: 'criar'; chave: number; opener: HTMLElement; comCsv: boolean }
   | { tipo: 'renomear'; chave: number; turma: Turma }
   | { tipo: 'capa'; chave: number; turma: Turma }
   | { tipo: 'arquivar'; chave: number; turma: Turma };
@@ -167,8 +168,8 @@ function Turmas() {
 
   // --- ações do cartão e do cabeçalho ---------------------------------------
 
-  function abrirCriar(opener: HTMLElement) {
-    setModal({ tipo: 'criar', chave: ++proximaChave, opener });
+  function abrirCriar(opener: HTMLElement, comCsv = false) {
+    setModal({ tipo: 'criar', chave: ++proximaChave, opener, comCsv });
   }
 
   function aoCriar(nova: Turma, opener: HTMLElement) {
@@ -286,6 +287,7 @@ function Turmas() {
       return (
         <ModalCriarTurma
           key={modal.chave}
+          comCsv={modal.comCsv}
           toasts={toasts}
           aoCriar={(nova) => aoCriar(nova, modal.opener)}
           aoFechar={fechar}
@@ -348,15 +350,25 @@ function Turmas() {
             <h1 className="titulo">Minhas turmas</h1>
             <p className="subtitulo">Gerencie suas turmas e acompanhe o progresso dos alunos.</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-solido tecla tecla-clara"
-            id="btn-criar"
-            ref={btnCriar}
-            onClick={(evento) => abrirCriar(evento.currentTarget)}
-          >
-            Criar turma
-          </button>
+          <div className="cabecalho-acoes">
+            <button
+              type="button"
+              className="btn btn-vidro vidro tecla"
+              id="btn-criar-com-csv"
+              onClick={(evento) => abrirCriar(evento.currentTarget, true)}
+            >
+              Criar turma com CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-solido tecla tecla-clara"
+              id="btn-criar"
+              ref={btnCriar}
+              onClick={(evento) => abrirCriar(evento.currentTarget)}
+            >
+              Criar turma
+            </button>
+          </div>
         </div>
 
         {/* Só aparece a partir de 5 turmas: até lá a grade se lê inteira.
