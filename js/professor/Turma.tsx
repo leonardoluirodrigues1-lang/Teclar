@@ -255,25 +255,19 @@ function Turma() {
         </PainelEstado>
       );
     }
-    // A trilha é a ordem que os alunos veem; a tabela embaixo é onde se
-    // administra cada atribuição (data, dificuldade, remover).
-    // A trilha é a ordem que os alunos veem; a lista embaixo é onde se
-    // acompanha e administra cada atribuição.
+    // A trilha é a ordem que os alunos veem; a lista embaixo, no mesmo
+    // bloco, é onde se acompanha e administra cada atribuição.
     return (
-      <>
-        <TrilhaDeExercicios pedras={atribuicoes.map(pedraDaTurma)} />
-        <Bloco
-          titulo="Atividades da turma"
-          texto="Os exercícios atribuídos e quantos alunos já concluíram cada um."
-          acoes={
-            <a className="btn btn-solido tecla tecla-clara" id="btn-atribuir" href={hrefAtribuir}>
-              Atribuir exercício
-            </a>
-          }
-        >
-          <Tabela colunas={colunasExercicios} linhas={atribuicoes} chave={(item) => item.exercicioId} />
-        </Bloco>
-      </>
+      <TrilhaDeExercicios
+        pedras={atribuicoes.map(pedraDaTurma)}
+        acoes={
+          <a className="btn btn-solido tecla tecla-clara" id="btn-atribuir" href={hrefAtribuir}>
+            Atribuir exercício
+          </a>
+        }
+      >
+        <Tabela colunas={colunasExercicios} linhas={atribuicoes} chave={(item) => item.exercicioId} />
+      </TrilhaDeExercicios>
     );
   }
 

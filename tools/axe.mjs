@@ -263,7 +263,12 @@ try {
     const transborda = await avaliar(
       `(() => { const o = document.querySelector('.modal-overlay'); return o && o.scrollWidth > o.clientWidth ? o.scrollWidth + ' > ' + o.clientWidth : ''; })()`
     );
-    const problemas = violacoes.length + contraste.length + (transborda ? 1 : 0);
+    // Nenhum h2 repetido na tela (o "Atividades da turma" já saiu duas vezes
+    // seguidas).
+    const repetidos = await avaliar(
+      `(() => { const t = [...document.querySelectorAll('h2')].filter((h) => h.offsetParent).map((h) => h.textContent.trim()); return [...new Set(t.filter((x, i) => t.indexOf(x) !== i))].join(', '); })()`
+    );
+    const problemas = violacoes.length + contraste.length + (transborda ? 1 : 0) + (repetidos ? 1 : 0);
     falhas += problemas;
     const desvio = onde !== pagina.split('?')[0] ? ` (foi para ${onde})` : '';
     console.log(`\n## ${pagina}${desvio}: ${problemas ? `${problemas} falha(s)` : 'ok'}`);
@@ -273,6 +278,7 @@ try {
     }
     for (const c of contraste) console.log(`- contraste ${c}`);
     if (transborda) console.log(`- modal com rolagem horizontal (scrollWidth ${transborda} clientWidth)`);
+    if (repetidos) console.log(`- título h2 repetido: ${repetidos}`);
     console.log(`  1º Tab: ${primeiroTab}`);
   }
   ws.close();

@@ -277,7 +277,17 @@ const LEGENDA: { estado: PedraDaTrilha['estado']; rotulo: string }[] = [
   { estado: 'bloqueado', rotulo: 'bloqueado' },
 ];
 
-export function TrilhaDeExercicios({ pedras }: { pedras: PedraDaTrilha[] }) {
+// `acoes` e `children` são do professor: o "Atribuir exercício" no título e a
+// lista de atribuídos embaixo da trilha, no mesmo bloco (um título só).
+export function TrilhaDeExercicios({
+  pedras,
+  acoes,
+  children,
+}: {
+  pedras: PedraDaTrilha[];
+  acoes?: ReactNode;
+  children?: ReactNode;
+}) {
   const curta = pedras.length <= TRILHA_CURTA_ATE;
   const classe = curta ? 'trilha trilha-curta' : 'trilha';
   const estilo = curta ? ({ '--quantas': pedras.length } as React.CSSProperties) : undefined;
@@ -290,7 +300,7 @@ export function TrilhaDeExercicios({ pedras }: { pedras: PedraDaTrilha[] }) {
       texto={
         <>
           {estados.has('turma')
-            ? 'Na ordem em que os alunos fazem: cada um abre a próxima ao concluir a anterior.'
+            ? 'Na ordem em que os alunos fazem (cada um abre a próxima ao concluir a anterior), com quantos já concluíram cada exercício.'
             : 'Faça na ordem: a próxima abre quando você conclui a anterior.'}
           {legenda.length > 0 && (
             <span className="legenda">
@@ -303,12 +313,14 @@ export function TrilhaDeExercicios({ pedras }: { pedras: PedraDaTrilha[] }) {
           )}
         </>
       }
+      acoes={acoes}
     >
       <ol className={classe} style={estilo}>
         {pedras.map((pedra, i) => (
           <Pedra key={pedra.id} pedra={pedra} posicao={i} />
         ))}
       </ol>
+      {children}
     </Bloco>
   );
 }
