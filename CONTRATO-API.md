@@ -4,7 +4,7 @@
 > mude a rota no api.contrato.ts e rode `npm run contrato` de novo.
 > Se este arquivo e o api.contrato.ts divergirem, vale o api.contrato.ts.
 
-79 chamadas em 10 grupos. Os tipos citados (Turma, Sessao...) estão em `js/nucleo/tipos.ts`.
+80 chamadas em 10 grupos. Os tipos citados (Turma, Sessao...) estão em `js/nucleo/tipos.ts`.
 
 ## Colunas que existem e nenhuma rota usa
 
@@ -31,7 +31,7 @@ Não é para criar nem para apagar: a coluna está no banco esperando a rota. At
 - **Conta (Configurações)**: `PATCH /conta`, `POST /conta/senha`, `PUT /conta/foto`, `GET /conta/foto`, `DELETE /conta/foto`
 - **Solo**: `GET /solo/campanha`, `POST /solo/campanha`, `GET /solo/campanhas/:id`, `DELETE /solo/campanhas/:id`, `GET /solo/missoes`, `GET /solo/missoes/:id`, `POST /solo/sessoes`, `GET /solo/historico`, `GET /solo/indicadores`, `GET /solo/estatisticas`
 - **Turmas (professor)**: `GET /turmas`, `GET /turmas?ativa=false`, `POST /turmas`, `GET /turmas/:id`, `PATCH /turmas/:id` (renomear), `PATCH /turmas/:id` (trocarCapa), `PUT /turmas/:id/capa`, `GET /turmas/:id/capa`, `DELETE /turmas/:id/capa`, `PATCH /turmas/:id` (arquivar), `PATCH /turmas/:id` (desarquivar), `POST /turmas/:id/codigo/novo`, `GET /turmas/:id/atribuicoes`, `POST /turmas/:id/atribuicoes`, `PATCH /turmas/:id/atribuicoes/:exercicioId`, `GET /turmas/:id/atribuicoes/:exercicioId/post`, `PUT /turmas/:id/atribuicoes/:exercicioId/post`, `POST /turmas/:id/atribuicoes/:exercicioId/post/anexos`, `GET /turmas/:id/atribuicoes/:exercicioId/post/anexos/:anexoId`, `DELETE /turmas/:id/atribuicoes/:exercicioId/post/anexos/:anexoId`, `DELETE /turmas/:id/atribuicoes/:exercicioId`
-- **Alunos (professor)**: `GET /turmas/:id/alunos`, `POST /turmas/:id/alunos/importar`, `DELETE /turmas/:id/alunos/:alunoId`, `POST /turmas/:id/alunos/:alunoId/codigo`, `GET /turmas/:id/alunos/:alunoId/desempenho`, `GET /turmas/:id/alunos/:alunoId/foto`
+- **Alunos (professor)**: `GET /turmas/:id/alunos`, `POST /turmas/:id/alunos/importar`, `POST /turmas/:id/alunos`, `DELETE /turmas/:id/alunos/:alunoId`, `POST /turmas/:id/alunos/:alunoId/codigo`, `GET /turmas/:id/alunos/:alunoId/desempenho`, `GET /turmas/:id/alunos/:alunoId/foto`
 - **Relatórios (professor)**: `GET /turmas/:id/relatorio`, `GET /turmas/:id/relatorio/evolucao`, `GET /turmas/:id/relatorio/alunos`, `GET /turmas/:id/relatorio/exercicios`, `GET /turmas/:id/alunos/:alunoId/sessoes`
 - **Biblioteca de exercícios (professor)**: `GET /exercicios`, `GET /exercicios/sistema`, `POST /exercicios/sistema/:id/copiar`, `GET /exercicios/:id?turma=:turmaId`, `POST /exercicios`, `PATCH /exercicios/:id`, `DELETE /exercicios/:id`
 - **Sessões**: `POST /sessoes`, `GET /sessoes/:id`
@@ -1384,6 +1384,42 @@ Cada nome é aparado, com espaços internos reduzidos a um, e cai em falhas (vaz
 **Notas:**
 
 O CSV é lido na tela (nome_aluno;ano_turma;nome_turma; a coluna senha_aluno de modelos antigos é descartada na leitura). Aluno removido volta como matrícula nova, com outro código e sem histórico.
+
+### `POST /turmas/:id/alunos`
+
+Chamada no front: `api.alunos.adicionar`
+
+**Corpo:**
+
+{ nome } — um aluno só, sem CSV ("Adicionar aluno", na aba Alunos)
+
+```json
+{ "nome": "Bruno Sato" }
+```
+
+**Resposta:**
+
+200 Aluno — a matrícula nova, "Aguardando primeiro acesso", com o código em texto
+
+```json
+{ "id": "al-7c1pz", "nome": "Bruno Sato", "entrouEm": "2026-10-05",
+  "aguardandoPrimeiroAcesso": true, "temCodigo": true, "codigo": "AB12CD34", "totalSessoes": 0,
+  "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null, "temFoto": false }
+```
+
+**Erros:**
+
+- 400 DADOS_INVALIDOS — nome que não é texto, vazio, fora de 2 a 150 caracteres, com caracteres de controle, ou o corpo traz professorId
+- 404 NAO_ENCONTRADO — turma inexistente ou de outra conta
+- 409 ALUNO_DUPLICADO — "Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome." (sem distinguir maiúscula e acento); nada é gravado
+
+**Identidade:**
+
+O token: a turma tem de ser da conta, e o ProfessorID da matrícula é o do token.
+
+**Regras de negócio no back (a tela não calcula):**
+
+É o POST /turmas/:id/alunos/importar com uma lista de um nome: o mesmo aparo do nome, as mesmas regras e a mesma matrícula nova (ID em alunos, linha em alunosturmas com PrimeiroAcesso NULL, TokenHash e TokenCifrado do código sorteado no servidor), na mesma transação. O código em texto vai nesta resposta e continua na lista (GET /turmas/:id/alunos).
 
 ### `DELETE /turmas/:id/alunos/:alunoId`
 

@@ -3576,6 +3576,138 @@
             "bearer": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Alunos (professor)"
+        ],
+        "operationId": "alunos.adicionar",
+        "summary": "(ainda não implementada) adicionar: Aluno — a matrícula nova, \"Aguardando primeiro acesso\", com o código em texto",
+        "description": "**Ainda não implementada:** a rota ainda não existe no back (hoje responde 404). O que está abaixo é o contrato que ela vai cumprir.\n\n**Chamada no front:** `api.alunos.adicionar`\n\n**Corpo:** { nome } — um aluno só, sem CSV (\"Adicionar aluno\", na aba Alunos)\n\n**Resposta:** 200 Aluno — a matrícula nova, \"Aguardando primeiro acesso\", com o código em texto\n\n**Identidade:**\n\nO token: a turma tem de ser da conta, e o ProfessorID da matrícula é o do token.\n\n**Regras de negócio no back (a tela não calcula):**\n\nÉ o POST /turmas/:id/alunos/importar com uma lista de um nome: o mesmo aparo do nome, as mesmas regras e a mesma matrícula nova (ID em alunos, linha em alunosturmas com PrimeiroAcesso NULL, TokenHash e TokenCifrado do código sorteado no servidor), na mesma transação. O código em texto vai nesta resposta e continua na lista (GET /turmas/:id/alunos).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "{ nome } — um aluno só, sem CSV (\"Adicionar aluno\", na aba Alunos)",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "examples": {
+                "exemplo1": {
+                  "summary": "Exemplo 1",
+                  "value": {
+                    "nome": "Bruno Sato"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aluno — a matrícula nova, \"Aguardando primeiro acesso\", com o código em texto",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "exemplo1": {
+                    "summary": "Exemplo 1",
+                    "value": {
+                      "id": "al-7c1pz",
+                      "nome": "Bruno Sato",
+                      "entrouEm": "2026-10-05",
+                      "aguardandoPrimeiroAcesso": true,
+                      "temCodigo": true,
+                      "codigo": "AB12CD34",
+                      "totalSessoes": 0,
+                      "wpmMedio": null,
+                      "precisaoMedia": null,
+                      "ultimaAtividade": null,
+                      "temFoto": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`DADOS_INVALIDOS` — nome que não é texto, vazio, fora de 2 a 150 caracteres, com caracteres de controle, ou o corpo traz professorId",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "exemplo1": {
+                    "summary": "DADOS_INVALIDOS",
+                    "value": {
+                      "mensagem": "...",
+                      "codigo": "DADOS_INVALIDOS"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`TOKEN_INVALIDO` — token ausente, vencido ou inválido",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "exemplo1": {
+                    "summary": "TOKEN_INVALIDO",
+                    "value": {
+                      "mensagem": "...",
+                      "codigo": "TOKEN_INVALIDO"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NAO_ENCONTRADO` — turma inexistente ou de outra conta",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "exemplo1": {
+                    "summary": "NAO_ENCONTRADO",
+                    "value": {
+                      "mensagem": "...",
+                      "codigo": "NAO_ENCONTRADO"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALUNO_DUPLICADO` — \"Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome.\" (sem distinguir maiúscula e acento); nada é gravado",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "exemplo1": {
+                    "summary": "ALUNO_DUPLICADO",
+                    "value": {
+                      "mensagem": "...",
+                      "codigo": "ALUNO_DUPLICADO"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/turmas/{id}/alunos/importar": {

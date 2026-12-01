@@ -15,7 +15,7 @@
 //                       para cá com ?atribuidos=N;
 //   RELATÓRIO DA TURMA  os números da turma inteira (GET /turmas/:id/relatorio),
 //                       com PDF, CSV e o link para o relatório completo;
-//   ALUNOS              "Importar alunos por CSV" (./ImportacaoDeAlunos.tsx)
+//   ALUNOS              "Adicionar aluno" e "Importar alunos por CSV" (./ImportacaoDeAlunos.tsx)
 //                       e a lista, com a situação do acesso ("Aguardando
 //                       primeiro acesso"). Cada linha tem um "⋯" com "Emitir
 //                       código" (o primeiro, para quem é de antes do código
@@ -54,7 +54,7 @@ import { MenuDeAcoes } from '../componentes/MenuDeAcoes.js';
 import { AvatarDoAluno } from '../componentes/Avatar.js';
 import { RelatorioDaTurma } from './RelatorioDaTurma.js';
 import { ModalPost } from './ModalPost.js';
-import { ModalImportarAlunos } from './ImportacaoDeAlunos.js';
+import { ModalAdicionarAluno, ModalImportarAlunos } from './ImportacaoDeAlunos.js';
 import { ModalArquivar, ModalCapa, ModalNome } from './modaisDaTurma.js';
 import { Modal, type ModalHandle } from '../componentes/ModalReact.js';
 import { VOLTAR_TURMAS } from '../componentes/Moldura.js';
@@ -94,6 +94,7 @@ type ConfigModal =
   | { chave: number; tipo: 'emitir-codigo'; aluno: Aluno }
   | { chave: number; tipo: 'mostrar-codigo'; aluno: Aluno; codigo: string }
   | { chave: number; tipo: 'importar' }
+  | { chave: number; tipo: 'adicionar-aluno' }
   | { chave: number; tipo: 'novo-codigo' }
   | { chave: number; tipo: 'remover-atribuicao'; item: AtribuicaoProfessor }
   | { chave: number; tipo: 'post'; exercicioId: string }
@@ -279,12 +280,22 @@ function Turma() {
 
   const abrirImportacao = () => setModal({ chave: ++proximaChave, tipo: 'importar' });
   const botaoImportar = (
-    <button type="button" className="btn btn-solido tecla tecla-clara" id="btn-importar-alunos" onClick={abrirImportacao}>
-      Importar alunos por CSV
-    </button>
+    <>
+      <button
+        type="button"
+        className="btn btn-vidro vidro tecla"
+        id="btn-adicionar-aluno"
+        onClick={() => setModal({ chave: ++proximaChave, tipo: 'adicionar-aluno' })}
+      >
+        Adicionar aluno
+      </button>
+      <button type="button" className="btn btn-solido tecla tecla-clara" id="btn-importar-alunos" onClick={abrirImportacao}>
+        Importar alunos por CSV
+      </button>
+    </>
   );
   const textoDosAlunos =
-    'Cada aluno entra com o próprio código de acesso. Importe a lista da turma por CSV: o Teclar cria a matrícula e o código de cada um.';
+    'Cada aluno entra com o próprio código de acesso. Adicione um aluno pelo nome ou importe a lista da turma por CSV: o Teclar cria a matrícula e o código de cada um.';
 
   function renderizarAlunos() {
     if (alunos.length === 0) {
@@ -618,6 +629,21 @@ function Turma() {
           jaNaTurma={alunos.map((a) => a.nome)}
           toasts={toasts}
           aoImportar={recarregarAlunos}
+          aoFechar={() => {
+            fechar();
+            focarAba('alunos');
+          }}
+        />
+      );
+    }
+
+    if (modal.tipo === 'adicionar-aluno') {
+      return (
+        <ModalAdicionarAluno
+          key={modal.chave}
+          turma={turma as TurmaDaLista}
+          toasts={toasts}
+          aoAdicionar={(aluno) => atualizarAlunos((lista) => [...lista, aluno])}
           aoFechar={() => {
             fechar();
             focarAba('alunos');

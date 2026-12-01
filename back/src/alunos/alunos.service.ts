@@ -1,6 +1,7 @@
 // A regra do grupo "Alunos (professor)" do CONTRATO-API.md: o professor
 // administrando a lista de UMA turma dele.
 //   GET    /turmas/:turmaId/alunos                         a lista, com agregados
+//   POST   /turmas/:turmaId/alunos                         matricula UM aluno (Adicionar aluno), com o código dele
 //   POST   /turmas/:turmaId/alunos/importar                matricula os nomes do CSV, cada um com o seu código
 //   DELETE /turmas/:turmaId/alunos/:alunoId                remove a matrícula (e leva as sessões)
 //   POST   /turmas/:turmaId/alunos/:alunoId/codigo         emite (ou troca) o código de acesso
@@ -10,7 +11,7 @@
 // aluno-ALVO, e só vale dentro da :turmaId: aluno de outra turma, mesmo da
 // mesma conta, é 404. Quem pede continua saindo do token.
 import { randomUUID } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { professorDoToken, recusarProfessorIdNoCorpo } from '../autenticacao/professor-do-token.js';
 import { abrirCodigo, gerarCodigoDeAcesso } from '../autenticacao/codigo-de-acesso.js';
 import type { Identidade } from '../autenticacao/token.js';
@@ -28,6 +29,12 @@ import { webpComoDataUrl } from '../imagem-webp.js';
 // O corpo do importar como chega: tudo unknown, vem da rede.
 export interface CorpoDaImportacao {
   nomes?: unknown;
+  professorId?: unknown;
+}
+
+// O corpo do "Adicionar aluno": um nome só.
+export interface CorpoDoAlunoNovo {
+  nome?: unknown;
   professorId?: unknown;
 }
 
@@ -180,6 +187,25 @@ export class AlunosService {
       await this.adicionar(turmaId, professorId, nome, resultado);
     }
     return resultado;
+  }
+
+  // POST /turmas/:turmaId/alunos. Um aluno só, sem CSV ("Adicionar aluno").
+  // É a importação com uma lista de um nome: as mesmas regras (dono da
+  // turma, nome válido, nome já na turma) e a mesma matrícula com código.
+  // Só a resposta muda: o aluno novo, ou o erro, em vez das três listas.
+  async adicionarUm(identidade: Identidade, turmaId: string, corpo: CorpoDoAlunoNovo): Promise<Aluno> {
+    recusarProfessorIdNoCorpo(corpo);
+    const { adicionados, jaEstavam, falhas } = await this.importar(identidade, turmaId, { nomes: [corpo?.nome] });
+    if (jaEstavam.length > 0) {
+      throw new ConflictException({
+        mensagem: 'Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome.',
+        codigo: 'ALUNO_DUPLICADO',
+      });
+    }
+    if (falhas.length > 0) {
+      throw dadosInvalidos(falhas[0].motivo);
+    }
+    return adicionados[0];
   }
 
   // DELETE /turmas/:turmaId/alunos/:alunoId. Apaga a matrícula, e o MySQL

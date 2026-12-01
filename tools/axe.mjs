@@ -71,6 +71,13 @@ const ESCOLHER_CSV = `(() => {
   campo.dispatchEvent(new Event('change', { bubbles: true }));
 })()`;
 
+// Digita no campo "Nome do aluno" pelo setter nativo, para o React ver a mudança.
+const DIGITAR_ALUNO = `(() => {
+  const campo = document.querySelector('.campo-modal input[type=text]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(campo, 'Rafa Teste');
+  campo.dispatchEvent(new Event('input', { bubbles: true }));
+})()`;
+
 const PAGINAS = [
   ['/index.html'],
   ['/pages/login.html'],
@@ -86,6 +93,15 @@ const PAGINAS = [
   ['/pages/professor/turma.html?turma=turma-2&aba=atividades', 'prof'],
   ['/pages/professor/turma.html?turma=turma-2&aba=alunos', 'prof'],
   ['/pages/professor/turma.html?turma=turma-2&aba=alunos&importar', 'prof', `document.getElementById('btn-importar-alunos').click()`, ESCOLHER_CSV],
+  ['/pages/professor/turma.html?turma=turma-2&aba=alunos&adicionar', 'prof', `document.getElementById('btn-adicionar-aluno').click()`],
+  // ...e depois de confirmar: o modal "Código de acesso" com o código do aluno novo.
+  [
+    '/pages/professor/turma.html?turma=turma-2&aba=alunos&adicionado',
+    'prof',
+    `document.getElementById('btn-adicionar-aluno').click()`,
+    DIGITAR_ALUNO,
+    `[...document.querySelectorAll('.modal-botao')].find((b) => b.textContent === 'Adicionar aluno').click()`,
+  ],
   ['/pages/professor/turma.html?turma=turma-2&aba=relatorio', 'prof'],
   ['/pages/professor/biblioteca.html', 'prof'],
   ['/pages/professor/biblioteca.html?atribuir=turma-2', 'prof'],

@@ -6,21 +6,22 @@
 //                        tenta de novo na turma já criada.
 //   ModalImportarAlunos  Alunos › "Importar alunos por CSV" de uma turma
 //                        existente: a turma aberta é o destino.
+//   ModalAdicionarAluno  Alunos › "Adicionar aluno": um nome, sem CSV.
 // Os dois de CSV usam o mesmo leitor (utils/listaDeAlunos.ts), a mesma prévia
 // (CampoDaLista) e o mesmo resultado (ResultadoDaImportacao), com os
 // códigos de acesso dos novos para copiar ou imprimir. Quem cria a matrícula
 // e gera o código é o back; os códigos ficam sempre na aba Alunos.
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api } from '../nucleo/api.js';
-import type { ResultadoImportacao, Turma } from '../nucleo/tipos.js';
+import type { Aluno, ErroDaApi, ResultadoImportacao, Turma } from '../nucleo/tipos.js';
 import type { Toasts } from '../componentes/toast.js';
 import { Modal, type AcaoModal } from '../componentes/ModalReact.js';
 import { baixarCsv, decodificarCsv, slug } from '../utils/csv.js';
 import { lerListaDeAlunos, modeloDaLista, nomesParaImportar, type LeituraDaLista, type TurmaDeDestino } from '../utils/listaDeAlunos.js';
 import { copiarComAviso } from '../utils/copiar.js';
 import { imprimirCodigos } from '../utils/imprimirCodigos.js';
-import { validarNomeTurma } from '../utils/validacao.js';
+import { validarNome, validarNomeTurma } from '../utils/validacao.js';
 import { mensagemDaFalha } from './modaisDaTurma.js';
 
 // --- O arquivo e a prévia ----------------------------------------------------
@@ -347,6 +348,137 @@ export function ModalImportarAlunos({
   );
 }
 
+// --- Alunos › Adicionar aluno (um só, sem CSV) -------------------------------
+
+// Pelo status, não pelo texto do servidor (o mesmo critério de mensagemDaFalha).
+const NOME_JA_NA_TURMA = 'Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome.';
+
+export function ModalAdicionarAluno({
+  turma,
+  toasts,
+  aoAdicionar,
+  aoFechar,
+}: {
+  turma: Turma;
+  toasts: Toasts;
+  /** O aluno novo, já com o código: a tela põe na lista (coluna Código). */
+  aoAdicionar: (aluno: Aluno) => void;
+  aoFechar: () => void;
+}) {
+  const id = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  // Depois de adicionar, o mesmo modal mostra o código do aluno novo.
+  const [adicionado, setAdicionado] = useState<Aluno | null>(null);
+  // O campo sai da tela junto com o formulário: o foco vai para o "Pronto",
+  // e não se perde no fundo da página.
+  useEffect(() => {
+    if (adicionado) document.querySelector<HTMLElement>('.modal-overlay .modal-botao-solido')?.focus();
+  }, [adicionado]);
+  const [nome, setNome] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  // Uma requisição por vez: o ref é a trava síncrona; o estado, o que o botão mostra.
+  const enviando = useRef(false);
+  const [ocupado, setOcupado] = useState(false);
+
+  const problemaNoNome = (texto: string) => (texto.trim() === '' ? 'Informe o nome do aluno.' : validarNome(texto));
+
+  async function adicionar() {
+    if (enviando.current) return;
+    const problema = problemaNoNome(nome);
+    if (problema) {
+      setErro(problema);
+      campo.current?.focus();
+      return;
+    }
+    enviando.current = true;
+    setOcupado(true);
+    try {
+      const aluno = await api.alunos.adicionar(turma.id, nome.trim());
+      setAdicionado(aluno);
+      aoAdicionar(aluno);
+    } catch (excecao) {
+      // O nome digitado fica, com o erro embaixo dele.
+      setErro((excecao as ErroDaApi | null)?.status === 409 ? NOME_JA_NA_TURMA : mensagemDaFalha(excecao));
+      campo.current?.focus();
+      enviando.current = false;
+      setOcupado(false);
+    }
+  }
+
+  if (adicionado) {
+    const codigo = adicionado.codigo ?? '';
+    return (
+      <Modal
+        eyebrow={adicionado.nome}
+        titulo="Código de acesso"
+        acoes={[
+          { rotulo: 'Copiar', fecha: false, aoClicar: () => copiarComAviso(codigo, toasts, 'Código copiado') },
+          {
+            rotulo: 'Imprimir',
+            fecha: false,
+            aoClicar: () => {
+              if (!imprimirCodigos(turma.nome ?? '', [{ nome: adicionado.nome, codigo }])) toasts.mostrar('O navegador bloqueou a janela de impressão');
+            },
+          },
+          { rotulo: 'Pronto', principal: true },
+        ]}
+        aoFechar={aoFechar}
+      >
+        <p className="senha-provisoria col-mono">{codigo}</p>
+        <p>
+          {adicionado.nome} entra com este código em "Sou aluno", agora e nas próximas vezes. Ele fica sempre na coluna Código
+          da aba Alunos.
+        </p>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      eyebrow={turma.nome ?? 'Turma'}
+      titulo="Adicionar aluno"
+      acoes={[
+        { rotulo: ocupado ? 'Adicionando…' : 'Adicionar aluno', principal: true, fecha: false, aoClicar: adicionar, disabled: ocupado },
+        { rotulo: 'Cancelar', disabled: ocupado },
+      ]}
+      aoAbrir={() => campo.current?.focus()}
+      aoFechar={aoFechar}
+    >
+      <form
+        className="campo-modal"
+        noValidate
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          adicionar();
+        }}
+      >
+        <label htmlFor={`${id}-nome`}>Nome do aluno</label>
+        <input
+          type="text"
+          id={`${id}-nome`}
+          ref={campo}
+          value={nome}
+          maxLength={150}
+          autoComplete="off"
+          aria-describedby={`${id}-erro ${id}-dica`}
+          aria-invalid={Boolean(erro)}
+          // readOnly, e não disabled: o foco fica no campo enquanto envia e
+          // volta para ele se o servidor recusar o nome.
+          readOnly={ocupado}
+          onChange={(evento) => setNome(evento.target.value)}
+          onBlur={() => nome !== '' && setErro(problemaNoNome(nome))}
+        />
+        <p className="erro-campo" id={`${id}-erro`} aria-live="polite">
+          {erro}
+        </p>
+        <p className="ajuda-campo" id={`${id}-dica`}>
+          O aluno entra como "Aguardando primeiro acesso", com o próprio código de acesso.
+        </p>
+      </form>
+    </Modal>
+  );
+}
+
 // --- Minhas turmas › Criar turma ---------------------------------------------
 
 type Etapa =
@@ -525,7 +657,7 @@ export function ModalCriarTurma({
     conteudo = resultado ? (
       <ResultadoDaImportacao nomeDaTurma={turma.nome ?? ''} resultado={resultado} recusadas={recusadasDa(lista.leitura)} toasts={toasts} />
     ) : (
-      <p>Turma criada sem alunos. Para cadastrar, use Importar alunos por CSV na aba Alunos da turma.</p>
+      <p>Turma criada sem alunos. Para cadastrar, use Adicionar aluno ou Importar alunos por CSV na aba Alunos da turma.</p>
     );
   }
 

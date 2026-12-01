@@ -11,6 +11,7 @@ import type { ImagemDaFoto } from '../foto.js';
 import type {
   Aluno,
   CorpoDaImportacao,
+  CorpoDoAlunoNovo,
   DesempenhoAluno,
   ResultadoImportacao,
   CodigoEmitido,
@@ -24,6 +25,18 @@ export class AlunosController {
   @Get()
   listar(@Req() requisicao: RequisicaoComIdentidade, @Param('turmaId') turmaId: string): Promise<Aluno[]> {
     return this.alunos.listar(requisicao.identidade, turmaId);
+  }
+
+  // "Adicionar aluno": um nome, sem CSV. Devolve o aluno novo, já com o
+  // código. 200 (e não o 201 do Nest), como o importar.
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  adicionar(
+    @Req() requisicao: RequisicaoComIdentidade,
+    @Param('turmaId') turmaId: string,
+    @Body() corpo: CorpoDoAlunoNovo,
+  ): Promise<Aluno> {
+    return this.alunos.adicionarUm(requisicao.identidade, turmaId, corpo);
   }
 
   // Os nomes do CSV que o professor confirmou na prévia. Cada nome novo

@@ -1984,6 +1984,43 @@ function campanhaDoToken(token: string | null | undefined): Campanha {
   return campanha;
 }
 
+// POST /turmas/:id/alunos/importar no mock. Também é o "Adicionar aluno"
+// (POST /turmas/:id/alunos), com uma lista de um nome, como no back.
+function importarAlunosNoMock(params: string[], corpo: any, token?: string | null): ResultadoImportacao {
+  const turma = turmaDaConta(params[0], token);
+  recusarProfessorId(corpo);
+  const nomes = corpo?.nomes;
+  if (!Array.isArray(nomes) || nomes.length > 500) {
+    throw erro(400, 'Mande de 0 a 500 nomes numa lista.', 'DADOS_INVALIDOS');
+  }
+  const lista = (dados.alunos[turma.id] ??= []);
+  const resultado: ResultadoImportacao = { adicionados: [], jaEstavam: [], falhas: [] };
+  const vistos = new Set<string>();
+  for (const bruto of nomes) {
+    const nome = normalizarNome(bruto);
+    const chave = chaveDoNome(nome);
+    if (nome.length < 2 || nome.length > 150) {
+      resultado.falhas.push({ nome: String(bruto ?? ''), motivo: nome ? 'O nome precisa ter de 2 a 150 caracteres.' : 'Nome vazio.' });
+      continue;
+    }
+    if (vistos.has(chave)) {
+      resultado.falhas.push({ nome: String(bruto), motivo: 'Nome repetido na lista.' });
+      continue;
+    }
+    vistos.add(chave);
+    const existente = lista.find((a) => chaveDoNome(a.nome) === chave);
+    if (existente) {
+      resultado.jaEstavam.push(existente.nome);
+      continue;
+    }
+    const novo: AlunoMock = { id: gerarId('al'), nome, entrouEm: hoje(), codigo: novoCodigo(), entrou: false };
+    lista.push(novo);
+    resultado.adicionados.push({ ...linhaDoAluno(turma.id, novo), codigo: novo.codigo });
+  }
+  turma.totalAlunos = lista.length;
+  return resultado;
+}
+
 const rotas: [string, RegExp, Handler][] = [
   // --- auth --------------------------------------------------------------
   // Só conta (Users): { email, senha }. O aluno entra em POST /auth/aluno.
@@ -2466,39 +2503,20 @@ const rotas: [string, RegExp, Handler][] = [
   [
     'POST',
     montarRegex('/turmas/:turmaId/alunos/importar'),
-    (params, corpo, token): ResultadoImportacao => {
-      const turma = turmaDaConta(params[0], token);
+    importarAlunosNoMock,
+  ],
+  // "Adicionar aluno": a importação de um nome só, como no back.
+  [
+    'POST',
+    montarRegex('/turmas/:turmaId/alunos'),
+    (params, corpo, token): Aluno => {
       recusarProfessorId(corpo);
-      const nomes = corpo?.nomes;
-      if (!Array.isArray(nomes) || nomes.length > 500) {
-        throw erro(400, 'Mande de 0 a 500 nomes numa lista.', 'DADOS_INVALIDOS');
+      const { adicionados, jaEstavam, falhas } = importarAlunosNoMock(params, { nomes: [corpo?.nome] }, token);
+      if (jaEstavam.length > 0) {
+        throw erro(409, 'Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome.', 'ALUNO_DUPLICADO');
       }
-      const lista = (dados.alunos[turma.id] ??= []);
-      const resultado: ResultadoImportacao = { adicionados: [], jaEstavam: [], falhas: [] };
-      const vistos = new Set<string>();
-      for (const bruto of nomes) {
-        const nome = normalizarNome(bruto);
-        const chave = chaveDoNome(nome);
-        if (nome.length < 2 || nome.length > 150) {
-          resultado.falhas.push({ nome: String(bruto ?? ''), motivo: nome ? 'O nome precisa ter de 2 a 150 caracteres.' : 'Nome vazio.' });
-          continue;
-        }
-        if (vistos.has(chave)) {
-          resultado.falhas.push({ nome: String(bruto), motivo: 'Nome repetido na lista.' });
-          continue;
-        }
-        vistos.add(chave);
-        const existente = lista.find((a) => chaveDoNome(a.nome) === chave);
-        if (existente) {
-          resultado.jaEstavam.push(existente.nome);
-          continue;
-        }
-        const novo: AlunoMock = { id: gerarId('al'), nome, entrouEm: hoje(), codigo: novoCodigo(), entrou: false };
-        lista.push(novo);
-        resultado.adicionados.push({ ...linhaDoAluno(turma.id, novo), codigo: novo.codigo });
-      }
-      turma.totalAlunos = lista.length;
-      return resultado;
+      if (falhas.length > 0) throw erro(400, falhas[0].motivo, 'DADOS_INVALIDOS');
+      return adicionados[0];
     },
   ],
   // Emite o código (o primeiro, ou um novo: o anterior deixa de valer).

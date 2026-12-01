@@ -86,11 +86,12 @@ confere('preparo: turma de teste criada', r.status === 200);
 const turma = r.corpo;
 
 // ============================================================================
-// Sem token (401) e token de aluno (403), nas cinco rotas
+// Sem token (401) e token de aluno (403), em todas as rotas
 // ============================================================================
 
 const CINCO_ROTAS = [
   ['GET', '/turmas/turma-1/alunos'],
+  ['POST', '/turmas/turma-1/alunos', { nome: 'Intruso' }],
   ['POST', '/turmas/turma-1/alunos/importar', { nomes: ['Intruso'] }],
   ['DELETE', '/turmas/turma-1/alunos/al-44'],
   ['POST', '/turmas/turma-1/alunos/al-44/codigo'],
@@ -315,6 +316,7 @@ const hashAntes = new Map(
 const ROTAS_DA_TURMA_5 = [
   ['GET', '/turmas/turma-5/alunos'],
   ['POST', '/turmas/turma-5/alunos/importar', { nomes: ['Intruso'] }],
+  ['POST', '/turmas/turma-5/alunos', { nome: 'Intruso' }],
   ['DELETE', '/turmas/turma-5/alunos/al-43-t5'],
   ['POST', '/turmas/turma-5/alunos/al-43-t5/codigo'],
   ['GET', '/turmas/turma-5/alunos/al-43-t5/desempenho'],
@@ -348,6 +350,47 @@ confere(
     corrida1.corpo.jaEstavam.length + corrida2.corpo.jaEstavam.length === 1,
 );
 confere('importar: nenhum ID sem matrícula', (await banco.alunos.count({ where: { alunosturmas: { none: {} } } })) === 0);
+
+// ============================================================================
+// POST /turmas/:id/alunos ("Adicionar aluno": um nome, sem CSV)
+// ============================================================================
+
+const adicionarUm = (corpo) => chamar('POST', `/turmas/${turma.id}/alunos`, corpo, prof);
+const quantosNaTurma = () => banco.alunosturmas.count({ where: { ClassID: turma.id } });
+
+r = await adicionarUm({ nome: '  Eva   Lopes ' });
+const eva = r.corpo;
+confere(
+  'adicionar: 200 com o aluno normalizado, "Aguardando primeiro acesso", com código e sem agregados',
+  r.status === 200 && eva.nome === 'Eva Lopes' && eva.aguardandoPrimeiroAcesso === true && eva.temCodigo === true &&
+    /^[A-Z2-9]{8}$/.test(eva.codigo) && eva.totalSessoes === 0 && eva.wpmMedio === null,
+);
+const linhaDaEva = await banco.alunosturmas.findFirst({ where: { ClassID: turma.id, AlunoID: eva.id } });
+confere(
+  'adicionar: no banco, hash e cifrado como na importação, ProfessorID do token e sem primeiro acesso',
+  linhaDaEva.TokenHash?.length === 64 && linhaDaEva.TokenCifrado !== null && linhaDaEva.ProfessorID === 'u-2' && linhaDaEva.PrimeiroAcesso === null,
+);
+r = await chamar('GET', `/turmas/${turma.id}/alunos`, null, prof);
+confere('adicionar: a lista mostra o aluno com o mesmo código (coluna Código)', r.corpo.some((a) => a.id === eva.id && a.codigo === eva.codigo));
+confere('adicionar: o aluno entra com o código', (await chamar('POST', '/auth/aluno', { codigo: eva.codigo })).status === 200);
+
+const antesDosErros = await quantosNaTurma();
+r = await adicionarUm({ nome: 'éva lopes' });
+confere(
+  'adicionar: nome já na turma (sem maiúscula e acento) 409 ALUNO_DUPLICADO, com a mensagem do sobrenome',
+  ehErro(r, 409, 'ALUNO_DUPLICADO') && r.corpo.mensagem === 'Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome.',
+);
+for (const [caso, corpo] of [
+  ['sem nome', {}],
+  ['nome vazio', { nome: '   ' }],
+  ['nome de 1 letra', { nome: 'X' }],
+  ['nome que não é texto', { nome: 123 }],
+  ['professorId no corpo', { nome: 'Fábio Reis', professorId: 'u-1' }],
+]) {
+  confere(`adicionar: ${caso} 400 DADOS_INVALIDOS`, ehErro(await adicionarUm(corpo), 400, 'DADOS_INVALIDOS'));
+}
+confere('adicionar: nada gravado no 409 e nos 400', (await quantosNaTurma()) === antesDosErros);
+confere('adicionar: nada gravado na turma-5 (de outro professor)', (await banco.alunosturmas.count({ where: { ClassID: 'turma-5', Nome: 'Intruso' } })) === 0);
 
 // ============================================================================
 // Foto de perfil: PUT/GET/DELETE /aluno/foto e /conta/foto (só a própria) e

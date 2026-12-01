@@ -741,6 +741,24 @@ professor emite outro (emitirCodigo), e o anterior deixa de valer.`,
   de modelos antigos é descartada na leitura). Aluno removido volta como
   matrícula nova, com outro código e sem histórico.`,
       },
+      'alunos.adicionar': {
+        rota: 'POST /turmas/:id/alunos',
+        corpo: `{ nome } — um aluno só, sem CSV ("Adicionar aluno", na aba Alunos)
+  { "nome": "Bruno Sato" }`,
+        resposta: `200 Aluno — a matrícula nova, "Aguardando primeiro acesso", com o código em texto
+  { "id": "al-7c1pz", "nome": "Bruno Sato", "entrouEm": "2026-10-05",
+    "aguardandoPrimeiroAcesso": true, "temCodigo": true, "codigo": "AB12CD34", "totalSessoes": 0,
+    "wpmMedio": null, "precisaoMedia": null, "ultimaAtividade": null, "temFoto": false }`,
+        erros: `400 DADOS_INVALIDOS — nome que não é texto, vazio, fora de 2 a 150 caracteres, com caracteres de controle, ou o corpo traz professorId
+  404 NAO_ENCONTRADO — turma inexistente ou de outra conta
+  409 ALUNO_DUPLICADO — "Já existe um aluno com esse nome nesta turma. Se for outra pessoa, acrescente o sobrenome." (sem distinguir maiúscula e acento); nada é gravado`,
+        identidade: `O token: a turma tem de ser da conta, e o ProfessorID da matrícula é o do token.`,
+        back: `É o POST /turmas/:id/alunos/importar com uma lista de um nome: o mesmo
+  aparo do nome, as mesmas regras e a mesma matrícula nova (ID em alunos,
+  linha em alunosturmas com PrimeiroAcesso NULL, TokenHash e TokenCifrado do
+  código sorteado no servidor), na mesma transação. O código em texto vai
+  nesta resposta e continua na lista (GET /turmas/:id/alunos).`,
+      },
       'alunos.remover': {
         rota: 'DELETE /turmas/:id/alunos/:alunoId',
         resposta: `204 (sem corpo)`,

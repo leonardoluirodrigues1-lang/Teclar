@@ -1,6 +1,6 @@
 // api.back.check.mjs
 // Teste do front ligado no back de verdade: importa o api.js COMPILADO (o
-// mesmo que as telas usam) e chama cada uma das 79 funções contra o back
+// mesmo que as telas usam) e chama cada uma das 80 funções contra o back
 // rodando, sem navegador. Prova que o front fala a língua do back — rota,
 // corpo, query e tratamento de erro —, coisa que os testes do back (que
 // montam o fetch na mão) não provam.
@@ -167,6 +167,13 @@ confere(
 );
 const bia = alunos[0];
 const caio = alunos[1];
+
+// "Adicionar aluno": um nome, sem CSV. O Davi sai logo depois, para o resto
+// do teste (ranking, relatórios) continuar com a Bia e o Caio.
+const davi = await api.alunos.adicionar(turma.id, 'Davi Teste');
+confere('alunos.adicionar devolve o aluno novo, aguardando, com o código', davi.nome === 'Davi Teste' && davi.aguardandoPrimeiroAcesso === true && /^[A-Z2-9]{8}$/.test(davi.codigo));
+await confereErro('alunos.adicionar com nome que já está na turma', api.alunos.adicionar(turma.id, 'davi teste'), 409, 'ALUNO_DUPLICADO');
+await api.alunos.remover(turma.id, davi.id);
 
 // Exercício e atribuição
 const exercicio = await api.exercicios.criar({ titulo: 'Exercício Teste', texto: TEXTO, dificuldade: 'facil', tempoLimiteSegundos: 0 });
@@ -423,4 +430,4 @@ await entrarCom(api.auth.entrar({ email: 'ana@teclar.dev', senha: SENHA }));
 const aoVoltar = await filaSessoes.sincronizar();
 confere('a mesma pessoa entra de novo: a sessão do 401 chega', aoVoltar.enviadas === 1 && aoVoltar.restantes === 0 && (await api.solo.historico()).total === 1);
 
-console.log(`\nTudo certo: ${verificacoes} verificações, as 79 funções do api.ts contra o back.`);
+console.log(`\nTudo certo: ${verificacoes} verificações, as 80 funções do api.ts contra o back.`);

@@ -399,6 +399,10 @@ export const api = {
   alunos: {
     daTurma: (turmaId: string) => get<Aluno[]>(`/turmas/${turmaId}/alunos`),
 
+    // "Adicionar aluno": um nome, sem CSV. Devolve o aluno novo, com o código.
+    adicionar: (turmaId: string, nome: string) =>
+      post<Aluno>(`/turmas/${turmaId}/alunos`, { nome }),
+
     importar: (turmaId: string, nomes: string[]) =>
       post<ResultadoImportacao>(`/turmas/${turmaId}/alunos/importar`, { nomes }),
 
