@@ -263,12 +263,17 @@ try {
     const transborda = await avaliar(
       `(() => { const o = document.querySelector('.modal-overlay'); return o && o.scrollWidth > o.clientWidth ? o.scrollWidth + ' > ' + o.clientWidth : ''; })()`
     );
+    // Botões de uma célula de ações na mesma linha (o "⋯" já quebrou para
+    // baixo do "Praticar" em 1280 px).
+    const quebra = await avaliar(
+      `[...document.querySelectorAll('.acoes-da-atividade')].filter((c) => { const r = [...c.children].map((f) => f.getBoundingClientRect()); return Math.max(...r.map((x) => x.top)) >= Math.min(...r.map((x) => x.bottom)); }).length`
+    );
     // Nenhum h2 repetido na tela (o "Atividades da turma" já saiu duas vezes
     // seguidas).
     const repetidos = await avaliar(
       `(() => { const t = [...document.querySelectorAll('h2')].filter((h) => h.offsetParent).map((h) => h.textContent.trim()); return [...new Set(t.filter((x, i) => t.indexOf(x) !== i))].join(', '); })()`
     );
-    const problemas = violacoes.length + contraste.length + (transborda ? 1 : 0) + (repetidos ? 1 : 0);
+    const problemas = violacoes.length + contraste.length + (transborda ? 1 : 0) + (quebra ? 1 : 0) + (repetidos ? 1 : 0);
     falhas += problemas;
     const desvio = onde !== pagina.split('?')[0] ? ` (foi para ${onde})` : '';
     console.log(`\n## ${pagina}${desvio}: ${problemas ? `${problemas} falha(s)` : 'ok'}`);
@@ -278,6 +283,7 @@ try {
     }
     for (const c of contraste) console.log(`- contraste ${c}`);
     if (transborda) console.log(`- modal com rolagem horizontal (scrollWidth ${transborda} clientWidth)`);
+    if (quebra) console.log(`- ${quebra} célula(s) de ações com botões em mais de uma linha`);
     if (repetidos) console.log(`- título h2 repetido: ${repetidos}`);
     console.log(`  1º Tab: ${primeiroTab}`);
   }

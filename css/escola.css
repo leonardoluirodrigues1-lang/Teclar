@@ -2256,7 +2256,8 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
 .campos-datas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-3); }
 .lista-anexos .btn-texto { overflow-wrap: anywhere; text-align: left; }
 .campos-datas .campo-modal + .campo-modal { margin-top: 0; }
-.acoes-da-atividade { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+/* Na coluna de 1% (.col-acoes) o wrap quebrava o "⋯" para baixo do botão. */
+.acoes-da-atividade { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .instrucoes { line-height: var(--lh-solta); color: var(--cor-texto-suave); }
 .instrucoes p, .instrucoes ul, .instrucoes ol { margin: 0 0 var(--e-3); }
 .instrucoes ul, .instrucoes ol { padding-left: 1.4em; }
