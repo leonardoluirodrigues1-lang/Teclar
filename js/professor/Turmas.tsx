@@ -560,9 +560,6 @@ function Cartao({
       fora={menuDoCartao}
     >
       <p className="cartao-rodape">
-        <span className="cartao-codigo">
-          Código: <strong className="col-mono">{turma.codigo}</strong>
-        </span>
         <span>{alunosPorExtenso(turma.totalAlunos)}</span>
       </p>
     </CartaoDeTurma>

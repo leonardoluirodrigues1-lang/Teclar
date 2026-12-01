@@ -179,10 +179,6 @@
   font-size: 17px;
   color: var(--cor-texto, #fff);
 }
-.config-codigo {
-  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
-  letter-spacing: 0.16em;
-}
 .config-dados + .config-opcao-texto { margin-top: var(--e-3, 12px); }
 
 @media (max-width: 700px) {

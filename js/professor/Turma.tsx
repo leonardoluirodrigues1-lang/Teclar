@@ -4,8 +4,8 @@
 // ../componentes/TelaDaTurma.tsx; aqui fica só o que muda para o professor:
 //
 //   · no topo: Editar turma, Alterar capa e Arquivar turma (os modais de
-//     ./modaisDaTurma.tsx, os mesmos da grade), o resumo (alunos e
-//     atividades) e o código da turma, com Copiar e Renovar;
+//     ./modaisDaTurma.tsx, os mesmos da grade) e o resumo (alunos e
+//     atividades);
 //   · três cartões que funcionam como abas, nesta ordem:
 //   ATIVIDADES          a trilha na visão da turma — cada pedra diz quantos
 //                       concluíram — e a lista de atribuídos, com a barra
@@ -95,7 +95,6 @@ type ConfigModal =
   | { chave: number; tipo: 'mostrar-codigo'; aluno: Aluno; codigo: string }
   | { chave: number; tipo: 'importar' }
   | { chave: number; tipo: 'adicionar-aluno' }
-  | { chave: number; tipo: 'novo-codigo' }
   | { chave: number; tipo: 'remover-atribuicao'; item: AtribuicaoProfessor }
   | { chave: number; tipo: 'post'; exercicioId: string }
   | { chave: number; tipo: 'renomear' }
@@ -652,31 +651,6 @@ function Turma() {
       );
     }
 
-    if (modal.tipo === 'novo-codigo') {
-      return (
-        <ModalRemover
-          key={modal.chave}
-          eyebrow="Código da turma"
-          titulo="Renovar o código?"
-          texto={
-            `O código ${turma?.codigo ?? ''} dá lugar a um novo. Ele só identifica a turma: os códigos de acesso ` +
-            'dos alunos continuam valendo.'
-          }
-          rotuloAcao="Renovar código"
-          rotuloOcupado="Gerando…"
-          enviar={() => api.turmas.novoCodigo(turmaId)}
-          aoConcluir={(resposta) => {
-            const { codigo } = resposta as { codigo: string };
-            setCarga((atual) =>
-              atual.estado === 'pronto' ? { ...atual, turma: { ...atual.turma, codigo } } : atual
-            );
-            toasts.mostrar(`Código novo: ${codigo}`);
-          }}
-          aoFechar={fechar}
-        />
-      );
-    }
-
     if (modal.tipo === 'renomear') {
       return (
         <ModalNome
@@ -791,38 +765,6 @@ function Turma() {
     </>
   );
 
-  // O código da turma. Ele identifica a sala; o aluno entra com o código
-  // de acesso dele, que sai na importação (aba Alunos).
-  const codigo = (
-    <section className="codigo-turma vidro" aria-labelledby="codigo-turma-rotulo">
-      <div>
-        <h2 className="codigo-turma-rotulo" id="codigo-turma-rotulo">
-          Código da turma
-        </h2>
-        <p className="codigo-turma-valor col-mono">{turma?.codigo ?? '—'}</p>
-      </div>
-      <p className="codigo-turma-texto">
-        Identifica a turma. Os alunos não usam este código para entrar: cada um entra com o próprio código de acesso, gerado
-        na aba Alunos.
-      </p>
-      {turma && (
-        <div className="codigo-turma-acoes">
-          <button
-            type="button"
-            className="btn btn-vidro vidro tecla"
-            aria-label={`Copiar o código ${turma.codigo}`}
-            onClick={() => copiarComAviso(turma.codigo, toasts, 'Código copiado')}
-          >
-            Copiar código
-          </button>
-          <button type="button" className="btn btn-vidro vidro tecla" onClick={() => setModal({ chave: ++proximaChave, tipo: 'novo-codigo' })}>
-            Renovar código
-          </button>
-        </div>
-      )}
-    </section>
-  );
-
   // Os três cartões-aba, com a linha de baixo contada aqui: remover aluno
   // ou atribuição muda o número sem outra ida ao back.
   const abas: DefinicaoDeAba[] = [
@@ -844,7 +786,6 @@ function Turma() {
         titulo={turma ? turma.nome ?? 'Turma sem nome' : null}
         subtitulo={resumo}
         acoes={acoes}
-        extra={codigo}
         capa={turma ? { id: turma.id, capaSemente: turma.capaSemente, temCapa: turma.temCapa } : null}
         aba={aba}
         aoSelecionarAba={selecionarAba}

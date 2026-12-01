@@ -5,8 +5,8 @@
 //   · Acessibilidade e Interface: preferências do APARELHO, no localStorage
 //     (js/nucleo/preferencias-cedo.ts). Valem na hora e em todas as páginas.
 //   · Conta: pela API. Todos trocam a foto de perfil. A conta (Solo e
-//     professor) troca o nome e a senha; o aluno vê o nome, a turma e o
-//     código da turma (ele entra pelo código de acesso, que não aparece aqui).
+//     professor) troca o nome e a senha; o aluno vê o nome e a turma (ele
+//     entra pelo código de acesso, que não aparece aqui).
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { api } from '../nucleo/api.js';
 import { sessao } from '../nucleo/sessao.js';
@@ -371,12 +371,6 @@ function ContaDoAluno() {
           <dt>Turma</dt>
           <dd>{turma?.nome}</dd>
         </div>
-        {turma?.codigo && (
-          <div>
-            <dt>Código da turma</dt>
-            <dd className="config-codigo">{turma.codigo}</dd>
-          </div>
-        )}
       </dl>
       <p className="config-opcao-texto">Perdeu o código, ou outra pessoa viu? Peça um novo ao professor: o antigo deixa de valer.</p>
     </Secao>

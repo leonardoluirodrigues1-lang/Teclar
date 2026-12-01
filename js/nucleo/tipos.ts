@@ -39,7 +39,7 @@ export type Modo = 'solo' | 'professor';
 export interface TurmaDoUsuario {
   id: string;
   nome: string;
-  /** O código da turma, que Configurações > Conta mostra (não é o do login). */
+  /** O código da turma (não é o do login; a tela não mostra mais). */
   codigo?: string;
 }
 

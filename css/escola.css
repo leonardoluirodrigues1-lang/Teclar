@@ -1893,7 +1893,6 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   font-size: 13px;
   color: var(--cor-texto-suave, #c4c4c4);
 }
-.cartao-codigo strong { color: var(--cor-texto, #fff); letter-spacing: 0.08em; }
 /* O código recém-criado, no modal de "Turma criada". */
 .codigo-criado {
   margin: 16px 0;
@@ -1969,36 +1968,6 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .importacao-codigos strong { font-size: 16px; letter-spacing: 0.12em; color: var(--cor-texto, #fff); user-select: all; }
-
-/* --- Detalhes da turma: o código em destaque ----------------------------- */
-.codigo-turma {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--e-4, 16px) var(--e-6, 32px);
-  margin-top: var(--e-5, 24px);
-  padding: 20px 24px;
-  border-radius: var(--raio-card, 8px);
-}
-.codigo-turma-rotulo {
-  font-size: 13px;
-  font-weight: var(--peso-normal, 400);
-  color: var(--cor-texto-suave, #c4c4c4);
-}
-.codigo-turma-valor {
-  margin-top: 4px;
-  font-size: 30px;
-  letter-spacing: 0.22em;
-  color: var(--cor-texto, #fff);
-}
-.codigo-turma-texto {
-  flex: 1 1 220px;
-  max-width: 46ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--cor-texto-suave, #c4c4c4);
-}
-.codigo-turma-acoes { display: flex; flex-wrap: wrap; gap: var(--e-2, 8px); }
 
 /* --- os três cartões que funcionam como abas ----------------------------- */
 .abas-cartoes {
@@ -2232,7 +2201,6 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   .zona-trabalho .vidro,
   .cartao-numero { background: #fff !important; }
   .moldura-professor .moldura-conteudo { left: 0; }
-  .codigo-turma,
   .painel-barra,
   .capa-topo,
   .grafico-tabela summary { display: none !important; }
