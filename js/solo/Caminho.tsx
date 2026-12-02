@@ -109,19 +109,63 @@ interface Ligacao {
   anguloGraus: number;
 }
 
-// Um ponto por pedra, mais um para o troféu no fim.
+// Sem sobreposição: o centro de uma pedra fica a pelo menos esta distância
+// do da vizinha (a pedra tem 88px, e sobra um respiro e um pedaço do
+// tracejado). Com a barra lateral fixa, a área pode ter só ~780px.
+const DISTANCIA_MINIMA = 124;
+// A margem quando a onda não cabe com as margens largas: meia pedra e o anel.
+const MARGEM_MINIMA = 64;
+// Entre duas fileiras (no modo em fileiras): a pedra, o balão "Começar" e ar.
+const ESPACO_ENTRE_FILEIRAS = 170;
+
+// Um ponto por pedra, mais um para o troféu no fim. Se a onda cabe na
+// largura com DISTANCIA_MINIMA entre as pedras, é a onda; senão, fileiras.
 function pontosDaTrilha(quantos: number, largura: number, altura: number): Ponto[] {
-  const esquerda = Math.min(MARGEM_ESQUERDA, largura * MARGEM_MAXIMA_DA_LARGURA);
-  const direita = largura - Math.min(MARGEM_DIREITA, largura * MARGEM_MAXIMA_DA_LARGURA);
+  const passos = Math.max(1, quantos - 1);
+  let esquerda = Math.min(MARGEM_ESQUERDA, largura * MARGEM_MAXIMA_DA_LARGURA);
+  let direita = largura - Math.min(MARGEM_DIREITA, largura * MARGEM_MAXIMA_DA_LARGURA);
+  if ((direita - esquerda) / passos < DISTANCIA_MINIMA) {
+    esquerda = MARGEM_MINIMA;
+    direita = largura - MARGEM_MINIMA;
+  }
+  if ((direita - esquerda) / passos < DISTANCIA_MINIMA) {
+    return pontosEmFileiras(quantos, largura, altura);
+  }
+
   const meio = altura * ALTURA_DO_MEIO;
   const amplitude = Math.min(AMPLITUDE_MAXIMA, altura * AMPLITUDE_DA_ALTURA);
-
   const pontos: Ponto[] = [];
   for (let i = 0; i < quantos; i++) {
     const t = quantos === 1 ? 0 : i / (quantos - 1);
     pontos.push({
       x: esquerda + (direita - esquerda) * t,
       y: meio + Math.sin(t * Math.PI * VOLTAS_DA_ONDA) * amplitude,
+    });
+  }
+  return pontos;
+}
+
+// Tela estreita: as pedras em fileiras, em zigue-zague (a segunda fileira
+// volta da direita para a esquerda), para o tracejado seguir a ordem.
+// Cada fileira tem no máximo o que cabe com DISTANCIA_MINIMA, e as
+// fileiras são equilibradas (11 pontos em 2 fileiras: 6 e 5).
+function pontosEmFileiras(quantos: number, largura: number, altura: number): Ponto[] {
+  const util = Math.max(0, largura - 2 * MARGEM_MINIMA);
+  const cabem = Math.max(2, Math.floor(util / DISTANCIA_MINIMA) + 1);
+  const fileiras = Math.ceil(quantos / cabem);
+  const porFileira = Math.ceil(quantos / fileiras);
+  const passo = util / (porFileira - 1);
+  const espaco = Math.min(ESPACO_ENTRE_FILEIRAS, altura / fileiras);
+  const topo = altura * ALTURA_DO_MEIO - (espaco * (fileiras - 1)) / 2;
+
+  const pontos: Ponto[] = [];
+  for (let i = 0; i < quantos; i++) {
+    const fileira = Math.floor(i / porFileira);
+    const coluna = i % porFileira;
+    const daEsquerda = fileira % 2 === 0;
+    pontos.push({
+      x: MARGEM_MINIMA + passo * (daEsquerda ? coluna : porFileira - 1 - coluna),
+      y: topo + espaco * fileira,
     });
   }
   return pontos;
