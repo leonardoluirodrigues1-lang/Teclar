@@ -5,7 +5,9 @@
 //   · topo à direita   — a pessoa. No Solo é uma tecla que leva ao painel
 //                        (inicial, nome, nível e barra de XP); no Professor
 //                        e no Aluno, só a inicial, o nome e o papel;
-//   · canto de baixo   — o botão redondo que abre a barra lateral;
+//   · canto de baixo   — o botão redondo que abre a barra lateral (só no
+//                        Aluno e em tela estreita: no Solo e no Professor a
+//                        barra fica fixa);
 //   · barra lateral    — os itens do modo, o atual destacado, e, separados,
 //                        as saídas (outro modo, trocar de modo, sair).
 // O título da tela (o <h1>, com a frase do que ela serve) continua dentro
@@ -19,11 +21,11 @@
 // faixa da esquerda e o conteúdo anda para a direita, continuando visível
 // (.moldura-lateral-aberta, em css/componentes/moldura.css).
 //
-// No Professor a barra é a "Área do professor": em tela de 1024px ou mais
-// ela fica FIXA à esquerda (sem botão de abrir nem X), com Minhas turmas,
-// Biblioteca de exercícios e Relatórios gerais, e embaixo Configurações,
-// Ajuda (o tutorial), a troca de modo, a saída e a conta logada. Abaixo de
-// 1024px ela volta a abrir pelo botão ☰. Quem decide é o CSS (.moldura-professor).
+// No Professor e no Solo, em tela de 1024px ou mais, a barra fica FIXA à
+// esquerda (sem botão de abrir nem X) e o conteúdo começa depois dela.
+// Abaixo de 1024px ela volta a abrir pelo botão ☰. Quem decide é o CSS
+// (.moldura-professor, .moldura-solo). O treino do Solo, que não usa a
+// moldura, monta a mesma <BarraLateral> (js/treino/Treino.tsx).
 //
 // Os hrefs são absolutos (/pages/...): a mesma moldura serve a telas de
 // pastas diferentes.
@@ -99,6 +101,8 @@ const ICONES = {
   biblioteca: <Icone d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 4.5l3.8 1 -3.6 15 -3.8-1z" />,
   relatorios: <Icone d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   historico: <Icone circulo={[12, 12, 9]} d="M12 7v5l3 2" />,
+  // Duas pedras ligadas por uma trilha em S.
+  trilha: <Icone d="M4 19a2 2 0 104 0 2 2 0 00-4 0M16 5a2 2 0 104 0 2 2 0 00-4 0M8 19h7a3 3 0 000-6H9a3 3 0 010-6h7" />,
 };
 
 interface Item {
@@ -128,6 +132,7 @@ function itensDo(modo: ModoDaMoldura): Item[] {
   }
   return [
     { tela: 'inicio', rotulo: 'Início', href: '/pages/solo/dashboard.html', icone: ICONES.inicio },
+    { tela: 'caminho', rotulo: 'Trilha de exercícios', href: '/pages/solo/caminho.html', icone: ICONES.trilha },
     { tela: 'ajuda', rotulo: 'Ajuda e sobre', href: '/pages/solo/ajuda.html', icone: ICONES.ajuda },
   ];
 }
@@ -225,7 +230,7 @@ interface PropsBarraLateral {
   aoFechar: () => void;
 }
 
-function BarraLateral({ modo, aberta, ativo, aoFechar }: PropsBarraLateral) {
+export function BarraLateral({ modo, aberta, ativo, aoFechar }: PropsBarraLateral) {
   const barra = useRef<HTMLElement>(null);
   const botaoFechar = useRef<HTMLButtonElement>(null);
 
@@ -447,9 +452,9 @@ export function Moldura({
                 <span aria-hidden="true">←</span> {voltar.rotulo}
               </a>
             ) : (
-              // No professor a marca fica só na barra lateral (que lá aparece
-              // sempre aberta na tela larga): no topo seria a segunda.
-              !telaDaPessoa && modo !== 'professor' && <span className="moldura-marca">TECLAR</span>
+              // No professor e no Solo a marca fica só na barra lateral (que lá
+              // aparece sempre aberta na tela larga): no topo seria a segunda.
+              !telaDaPessoa && modo === 'aluno' && <span className="moldura-marca">TECLAR</span>
             )}
             {telaDaPessoa && <h1 className="moldura-titulo-pessoa">{sessao.nomeExibicao()}</h1>}
           </div>

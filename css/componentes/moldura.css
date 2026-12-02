@@ -351,7 +351,7 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Professor: a "Área do professor" (js/componentes/Moldura.tsx)
+   Professor (a "Área do professor") e Solo (js/componentes/Moldura.tsx)
    De 1024px para cima a barra fica FIXA à esquerda: sem o botão ☰ e sem o
    X, e o conteúdo começa depois dela. Abaixo disso ela abre e fecha como no
    Solo e no Aluno.
@@ -381,17 +381,25 @@
    versão fica logo embaixo dela. */
 .barra-lateral-conta + .barra-lateral-versao { margin-top: var(--e-2, 8px); }
 
+/* O Solo também tem a barra fixa, e o treino do Solo (.treino-com-barra,
+   no <body> de pages/treino/treino.html) monta a mesma barra. */
 @media (min-width: 1024px) {
-  .moldura-professor .barra-lateral {
+  .moldura-professor .barra-lateral,
+  .moldura-solo .barra-lateral,
+  .treino-com-barra .barra-lateral {
     transform: none;
     visibility: visible;
     border-radius: 0;
     transition: none;
   }
-  .moldura-professor .moldura-conteudo {
+  .moldura-professor .moldura-conteudo,
+  .moldura-solo .moldura-conteudo {
     left: var(--largura-sidebar, 248px);
     transition: none;
   }
   .moldura-professor .moldura-abrir,
-  .moldura-professor .barra-lateral-fechar { display: none; }
+  .moldura-professor .barra-lateral-fechar,
+  .moldura-solo .moldura-abrir,
+  .moldura-solo .barra-lateral-fechar,
+  .treino-com-barra .barra-lateral-fechar { display: none; }
 }

@@ -419,3 +419,18 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .texto .c.atual { animation: none; }
 }
 .movimento-reduzido .texto .c.atual { animation: none; }
+
+/* ---------------------------------------------------------------------------
+   Treino do Solo: a barra lateral fixa à esquerda (css/componentes/moldura.css)
+   De 1024px para cima o HUD, o palco e a pausa começam depois dela: a barra
+   nunca cobre o texto, o teclado nem o "Sair". A pausa também fica fora dela,
+   para um clique num item da barra chegar ao link.
+   ------------------------------------------------------------------------- */
+@media (min-width: 1024px) {
+  .treino-com-barra .hud {
+    left: calc(50% + var(--largura-sidebar, 248px) / 2);
+    width: calc(100% - var(--largura-sidebar, 248px) - 48px);
+  }
+  .treino-com-barra .palco { margin-left: var(--largura-sidebar, 248px); }
+  .treino-com-barra .pausa { left: var(--largura-sidebar, 248px); }
+}

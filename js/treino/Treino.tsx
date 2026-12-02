@@ -73,6 +73,7 @@ import { MotorDigitacao, type EstadoMotor, type StatusCaractere } from './typing
 import { criarToasts, type Toasts } from '../componentes/toast.js';
 import { Modal, type AcaoModal } from '../componentes/ModalReact.js';
 import { TecladoAbnt2 } from '../componentes/TecladoAbnt2.js';
+import { BarraLateral } from '../componentes/Moldura.js';
 import { preferencias } from '../nucleo/preferencias.js';
 import { tocarErro } from '../utils/somDoErro.js';
 import { BlocoDeMetricas, formatarTempo } from './BlocoDeMetricas.js';
@@ -911,6 +912,11 @@ function Treino({ usuario }: PropsTreino) {
     return chaveModal.current;
   }
 
+  // A classe que abre espaço para a barra lateral (css/treino.css) só no Solo.
+  useEffect(() => {
+    document.body.classList.toggle('treino-com-barra', modoTreino === 'solo');
+  }, [modoTreino]);
+
   // --- render ----------------------------------------------------------------
 
   return (
@@ -1047,6 +1053,11 @@ function Treino({ usuario }: PropsTreino) {
           <p className="pausa-texto">Clique em qualquer lugar para continuar.</p>
         </div>
       </div>
+
+      {/* Solo: a barra lateral fixa das outras telas, com a Trilha marcada.
+          Fica depois do palco no DOM para o "Sair" continuar sendo o
+          primeiro Tab. O espaço dela é reservado em css/treino.css. */}
+      {modoTreino === 'solo' && <BarraLateral modo="solo" aberta={false} ativo="caminho" aoFechar={() => {}} />}
 
       {modal && (
         <Modal
