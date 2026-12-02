@@ -270,6 +270,9 @@
   text-align: left;
   font-size: 15px;
   color: rgba(255, 255, 255, 0.7);
+  /* Aqui e não só no "a" global de dashboard.css: o treino não carrega
+     aquela folha e os links da barra saíam sublinhados. */
+  text-decoration: none;
   transition:
     background var(--t-rapido, 160ms) var(--curva, ease-out),
     color var(--t-rapido, 160ms) var(--curva, ease-out);
