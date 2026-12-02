@@ -151,36 +151,31 @@ const NOME_DO_MENU: Record<ModoDaMoldura, string> = {
 };
 
 
-// Topo à direita, no Solo: a pessoa, com nível e XP, levando ao painel.
-// Nível e XP saem das MESMAS rotas e da MESMA conta que o painel usa
-// (GET /solo/campanha, GET /parametros e progressoDe()).
-function BotaoPessoaSolo({ campanha, xpPorNivel }: { campanha: Campanha | null; xpPorNivel: number }) {
+// Topo à direita, no Solo: o resumo da pessoa, com nível e XP. Não é link:
+// o painel virou o Início, que já está na barra lateral. Nível e XP saem
+// das MESMAS rotas e da MESMA conta do Início (GET /solo/campanha,
+// GET /parametros e progressoDe()).
+function PessoaSolo({ campanha, xpPorNivel }: { campanha: Campanha | null; xpPorNivel: number }) {
   useUsuarioAtual();
   const foto = useMinhaFoto();
   const nome = sessao.nomeExibicao();
   const progresso = campanha ? progressoDe(campanha, xpPorNivel) : null;
-  const rotulo = progresso
-    ? `Abrir seu painel: ${nome}, nível ${progresso.nivel}, ${progresso.noNivel} de ${progresso.porNivel} XP`
-    : `Abrir seu painel: ${nome}`;
 
   return (
-    <a className="moldura-pessoa tecla" href="/pages/solo/dashboard.html" aria-label={rotulo}>
+    <div className="moldura-pessoa moldura-pessoa-fixa">
       <Avatar nome={nome} foto={foto} />
-      <span className="moldura-pessoa-texto" aria-hidden="true">
+      <span className="moldura-pessoa-texto">
         <span className="moldura-pessoa-nome">{nome}</span>
-        {/* Embaixo do nome, a dica de que o nome abre o painel. Divide a linha
-            com o nível para a etiqueta não crescer por cima da faixa do caminho. */}
-        <span className="moldura-pessoa-linha">
-          {progresso && <span className="moldura-pessoa-nivel">Nível {progresso.nivel}</span>}
-          <span className="moldura-pessoa-dica">Ver meu painel →</span>
-        </span>
         {progresso && (
-          <span className="moldura-pessoa-trilho">
-            <span style={{ width: `${progresso.percentual}%` }} />
-          </span>
+          <>
+            <span className="moldura-pessoa-nivel">Nível {progresso.nivel}</span>
+            <span className="moldura-pessoa-trilho" aria-hidden="true">
+              <span style={{ width: `${progresso.percentual}%` }} />
+            </span>
+          </>
         )}
       </span>
-    </a>
+    </div>
   );
 }
 
@@ -459,7 +454,7 @@ export function Moldura({
             )}
           </div>
           {telaDaPessoa || modo === 'professor' ? null : modo === 'solo' ? (
-            <BotaoPessoaSolo campanha={campanha} xpPorNivel={xpPorNivel} />
+            <PessoaSolo campanha={campanha} xpPorNivel={xpPorNivel} />
           ) : (
             <Pessoa papel={papel} />
           )}

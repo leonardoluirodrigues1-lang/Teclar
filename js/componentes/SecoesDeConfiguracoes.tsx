@@ -149,7 +149,7 @@ function Interface({ aoReverTutorial }: { aoReverTutorial?: () => void }) {
     <Secao id="config-interface" titulo="Interface" intro="Também vale neste computador.">
       <Opcao
         nome="Mostrar dicas"
-        texto={'As frases de ajuda pelo caminho: "Comece a digitar", o dedo embaixo do teclado guia e o "Ver meu painel". Avisos e erros sempre aparecem.'}
+        texto={'As frases de ajuda pelo caminho: "Comece a digitar" e o dedo embaixo do teclado guia. Avisos e erros sempre aparecem.'}
         marcada={prefs.dicas}
         aoMudar={(marcada) => mudar('dicas', marcada)}
       />

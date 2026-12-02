@@ -32,6 +32,5 @@
    ninguém precisa depois de aprender. Avisos, erros e o "Salvando…" do
    treino continuam. visibility, e não display, onde a linha segura o
    desenho da tela. */
-.sem-dicas .moldura-pessoa-dica { display: none; }
 .sem-dicas .dica-de-uso,
 .sem-dicas .teclado-legenda { visibility: hidden; }
