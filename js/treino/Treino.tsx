@@ -49,6 +49,7 @@
 import { comPpm } from '../componentes/Ppm.js';
 import {
   memo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -74,7 +75,7 @@ import { MotorDigitacao, type EstadoMotor, type StatusCaractere } from './typing
 import { criarToasts, type Toasts } from '../componentes/toast.js';
 import { Modal, type AcaoModal } from '../componentes/ModalReact.js';
 import { TecladoAbnt2 } from '../componentes/TecladoAbnt2.js';
-import { BarraLateral } from '../componentes/Moldura.js';
+import { BarraLateral, useBarraRecolhida } from '../componentes/Moldura.js';
 import { ConclusaoSolo, type PropsConclusaoSolo } from './ConclusaoSolo.js';
 import { tentativasDaLicao } from '../utils/desempenho.js';
 import { preferencias } from '../nucleo/preferencias.js';
@@ -201,6 +202,16 @@ async function atividadeBloqueada(modo: ModoTreino, exercicioId: string, turmaId
 // toast.ts continua cuidando dele como na tela em JS.
 let toasts: Toasts;
 
+// O treino do Solo cabe ao lado da barra fixa se o teclado guia ganha nela
+// a largura que teria sem ela: a de .guia em css/treino.css (900px,
+// encolhendo com a altura da janela até 620px), mais o respiro do palco
+// (24px de cada lado). O texto quebra linha e o HUD encolhe; quem não cabe
+// primeiro é o teclado. Sem teclado guia, cabe.
+function treinoCabeComBarra(comTeclado: boolean, largura: number, altura: number): boolean {
+  const teclado = Math.max(620, Math.min(900, (altura - 440) * 3));
+  return !comTeclado || largura - 48 >= teclado;
+}
+
 function Treino({ usuario }: PropsTreino) {
   const [params] = useState(() => new URLSearchParams(location.search));
   const modoTreino = modoTreinoDe(usuario, params);
@@ -218,6 +229,8 @@ function Treino({ usuario }: PropsTreino) {
   const charsMontados = useRef(false);
   const statusAtual = useRef<StatusCaractere[]>([]); // último status pintado
   const modalAberto = useRef(false); // o papel do modalAberto() do modal.ts
+  const menuAbertoAgora = useRef(false); // o Esc do menu aberto só fecha o menu
+  const botaoMenu = useRef<HTMLButtonElement>(null);
   const chaveModal = useRef(0);
   const avisos = useRef({ ...AVISOS_INICIAIS });
 
@@ -242,6 +255,13 @@ function Treino({ usuario }: PropsTreino) {
 
   // --- teclado guia ---
   const [mostrarTeclado] = useState(() => preferencias.ler().tecladoGuia);
+  // Solo: a barra fixa, ou recolhida no ☰ quando o treino não cabe ao lado
+  // dela (aí ela abre por cima e o palco fica com a largura toda).
+  const barraRecolhida = useBarraRecolhida(
+    useCallback((largura: number, altura: number) => treinoCabeComBarra(mostrarTeclado, largura, altura), [mostrarTeclado])
+  );
+  const [menuAberto, setMenuAberto] = useState(false);
+  const fecharMenu = useCallback(() => setMenuAberto(false), []);
   // Lida uma vez, ao abrir: como o teclado, vale a partir do próximo treino.
   const [comSom] = useState(() => preferencias.ler().sonsDoTreino);
   const errosAtual = useRef(0);
@@ -303,7 +323,7 @@ function Treino({ usuario }: PropsTreino) {
   // Esc SAI da tela (não pausa): nada parcial é gravado.
   useEffect(() => {
     function aoTeclar(evento: KeyboardEvent) {
-      if (evento.key === 'Escape' && !modalAberto.current) {
+      if (evento.key === 'Escape' && !modalAberto.current && !menuAbertoAgora.current) {
         evento.preventDefault();
         sairSeNenhumModalAberto();
       }
@@ -981,10 +1001,22 @@ function Treino({ usuario }: PropsTreino) {
     return chaveModal.current;
   }
 
-  // A classe que abre espaço para a barra lateral (css/treino.css) só no Solo.
+  // A classe que abre espaço para a barra lateral (css/treino.css) só no
+  // Solo, e só com a barra fixa. Recolhida, a barra aberta fica acima da
+  // camada de pausa (que aparece porque o foco saiu do texto).
   useEffect(() => {
-    document.body.classList.toggle('treino-com-barra', modoTreino === 'solo');
-  }, [modoTreino]);
+    document.body.classList.toggle('treino-com-barra', modoTreino === 'solo' && !barraRecolhida);
+    document.body.classList.toggle('treino-barra-recolhida', modoTreino === 'solo' && barraRecolhida);
+  }, [modoTreino, barraRecolhida]);
+
+  // Menu fechado: o foco volta ao ☰. A barra voltou a ser fixa: fecha.
+  useEffect(() => {
+    if (menuAbertoAgora.current && !menuAberto) botaoMenu.current?.focus();
+    menuAbertoAgora.current = menuAberto;
+  }, [menuAberto]);
+  useEffect(() => {
+    if (!barraRecolhida) setMenuAberto(false);
+  }, [barraRecolhida]);
 
   // --- render ----------------------------------------------------------------
 
@@ -1005,6 +1037,26 @@ function Treino({ usuario }: PropsTreino) {
         >
           <span aria-hidden="true">←</span> Sair
         </button>
+        {/* Solo com a barra recolhida: o ☰ fica aqui, ao lado do Sair. No canto
+            de baixo, como nas outras telas, ele cairia em cima do teclado guia. */}
+        {modoTreino === 'solo' && barraRecolhida && (
+          <button
+            type="button"
+            className="moldura-abrir tecla hud-menu"
+            ref={botaoMenu}
+            // Como no "Sair": sem isto a pausa cobre o botão antes do clique.
+            onMouseDown={(evento) => evento.preventDefault()}
+            onClick={() => setMenuAberto(true)}
+            aria-label="Abrir menu"
+            title="Menu"
+            aria-expanded={menuAberto}
+            aria-controls="barra-lateral"
+          >
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+          </button>
+        )}
         <div className="hud-esq">
           <p className="hud-contexto" id="hud-contexto">
             {contexto}
@@ -1125,8 +1177,17 @@ function Treino({ usuario }: PropsTreino) {
 
       {/* Solo: a barra lateral fixa das outras telas, com a Trilha marcada.
           Fica depois do palco no DOM para o "Sair" continuar sendo o
-          primeiro Tab. O espaço dela é reservado em css/treino.css. */}
-      {modoTreino === 'solo' && <BarraLateral modo="solo" aberta={false} ativo="caminho" aoFechar={() => {}} />}
+          primeiro Tab. O espaço dela é reservado em css/treino.css.
+          Recolhida: ela abre por cima, pelo ☰ do HUD. */}
+      {modoTreino === 'solo' && (
+        <BarraLateral
+          modo="solo"
+          aberta={barraRecolhida && menuAberto}
+          ativo="caminho"
+          aoFechar={fecharMenu}
+          porCima={barraRecolhida}
+        />
+      )}
 
       {modal && (
         <Modal

@@ -35,7 +35,7 @@
 // recalculado quando essa área muda de tamanho — ao redimensionar a janela
 // e ao abrir ou fechar a barra lateral, que empurra o conteúdo.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, filaSessoes, mensagemDaFalha } from '../nucleo/api.js';
 import { sessao } from '../nucleo/sessao.js';
@@ -43,7 +43,7 @@ import { guarda } from '../nucleo/guarda.js';
 import type { Missao, SessaoSolo } from '../nucleo/tipos.js';
 import { desembrulhar } from '../componentes/listaExercicios.js';
 import { PainelErro } from '../componentes/PainelErro.js';
-import { Moldura } from '../componentes/Moldura.js';
+import { Moldura, useBarraRecolhida } from '../componentes/Moldura.js';
 import { Estrela } from '../componentes/Estrela.js';
 import { Tutorial } from './Tutorial.js';
 import {
@@ -109,31 +109,13 @@ interface Ligacao {
   anguloGraus: number;
 }
 
-// Sem sobreposição: o centro de uma pedra fica a pelo menos esta distância
-// do da vizinha (a pedra tem 88px, e sobra um respiro e um pedaço do
-// tracejado). Com a barra lateral fixa, a área pode ter só ~780px.
-const DISTANCIA_MINIMA = 124;
-// A margem quando a onda não cabe com as margens largas: meia pedra e o anel.
-const MARGEM_MINIMA = 64;
-// Entre duas fileiras (no modo em fileiras): a pedra, o balão "Começar" e ar.
-const ESPACO_ENTRE_FILEIRAS = 170;
-
-// Um ponto por pedra, mais um para o troféu no fim. Se a onda cabe na
-// largura com DISTANCIA_MINIMA entre as pedras, é a onda; senão, fileiras.
+// Um ponto por pedra, mais um para o troféu no fim.
 function pontosDaTrilha(quantos: number, largura: number, altura: number): Ponto[] {
-  const passos = Math.max(1, quantos - 1);
-  let esquerda = Math.min(MARGEM_ESQUERDA, largura * MARGEM_MAXIMA_DA_LARGURA);
-  let direita = largura - Math.min(MARGEM_DIREITA, largura * MARGEM_MAXIMA_DA_LARGURA);
-  if ((direita - esquerda) / passos < DISTANCIA_MINIMA) {
-    esquerda = MARGEM_MINIMA;
-    direita = largura - MARGEM_MINIMA;
-  }
-  if ((direita - esquerda) / passos < DISTANCIA_MINIMA) {
-    return pontosEmFileiras(quantos, largura, altura);
-  }
-
+  const esquerda = Math.min(MARGEM_ESQUERDA, largura * MARGEM_MAXIMA_DA_LARGURA);
+  const direita = largura - Math.min(MARGEM_DIREITA, largura * MARGEM_MAXIMA_DA_LARGURA);
   const meio = altura * ALTURA_DO_MEIO;
   const amplitude = Math.min(AMPLITUDE_MAXIMA, altura * AMPLITUDE_DA_ALTURA);
+
   const pontos: Ponto[] = [];
   for (let i = 0; i < quantos; i++) {
     const t = quantos === 1 ? 0 : i / (quantos - 1);
@@ -145,30 +127,15 @@ function pontosDaTrilha(quantos: number, largura: number, altura: number): Ponto
   return pontos;
 }
 
-// Tela estreita: as pedras em fileiras, em zigue-zague (a segunda fileira
-// volta da direita para a esquerda), para o tracejado seguir a ordem.
-// Cada fileira tem no máximo o que cabe com DISTANCIA_MINIMA, e as
-// fileiras são equilibradas (11 pontos em 2 fileiras: 6 e 5).
-function pontosEmFileiras(quantos: number, largura: number, altura: number): Ponto[] {
-  const util = Math.max(0, largura - 2 * MARGEM_MINIMA);
-  const cabem = Math.max(2, Math.floor(util / DISTANCIA_MINIMA) + 1);
-  const fileiras = Math.ceil(quantos / cabem);
-  const porFileira = Math.ceil(quantos / fileiras);
-  const passo = util / (porFileira - 1);
-  const espaco = Math.min(ESPACO_ENTRE_FILEIRAS, altura / fileiras);
-  const topo = altura * ALTURA_DO_MEIO - (espaco * (fileiras - 1)) / 2;
+// A barra lateral fixa só fica se a onda, do jeito que é, cabe ao lado dela:
+// com o centro de cada pedra a pelo menos esta distância do da vizinha (a
+// pedra tem 88px; sobra um respiro e um pedaço do tracejado). Senão a barra
+// recolhe para o ☰ e a trilha fica com a largura toda (useBarraRecolhida).
+const DISTANCIA_MINIMA = 124;
 
-  const pontos: Ponto[] = [];
-  for (let i = 0; i < quantos; i++) {
-    const fileira = Math.floor(i / porFileira);
-    const coluna = i % porFileira;
-    const daEsquerda = fileira % 2 === 0;
-    pontos.push({
-      x: MARGEM_MINIMA + passo * (daEsquerda ? coluna : porFileira - 1 - coluna),
-      y: topo + espaco * fileira,
-    });
-  }
-  return pontos;
+function ondaCabe(quantos: number, largura: number, altura: number): boolean {
+  const pontos = pontosDaTrilha(quantos, largura, altura);
+  return pontos.every((p, i) => i === 0 || Math.hypot(p.x - pontos[i - 1].x, p.y - pontos[i - 1].y) >= DISTANCIA_MINIMA);
 }
 
 // Um traço reto de cada ponto ao seguinte, encurtado nas duas pontas.
@@ -541,6 +508,15 @@ function Caminho() {
     }
   }, [grupos, progresso, indiceDoNivel]);
 
+  // +1: o troféu. Sem nível na tela (carregando, erro), a barra fica fixa.
+  const pontosDoNivel = indiceDoNivel == null ? 0 : (grupos[indiceDoNivel]?.licoes.length ?? 0) + 1;
+  const recolhida = useBarraRecolhida(
+    useCallback(
+      (largura: number, altura: number) => pontosDoNivel === 0 || ondaCabe(pontosDoNivel, largura, altura),
+      [pontosDoNivel]
+    )
+  );
+
   function mudarNivel(passo: -1 | 1) {
     setIndiceDoNivel((atual) => Math.max(0, Math.min(grupos.length - 1, (atual ?? 0) + passo)));
   }
@@ -587,7 +563,7 @@ function Caminho() {
   }
 
   return (
-    <Moldura ativo="caminho" esconderMenu={mostrarTutorial && carga.estado === 'pronto'}>
+    <Moldura ativo="caminho" esconderMenu={mostrarTutorial && carga.estado === 'pronto'} recolhida={recolhida}>
       <main className="caminho">
         <AvisoBloqueada />
         {renderizarCorpo()}

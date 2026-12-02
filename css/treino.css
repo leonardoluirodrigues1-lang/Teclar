@@ -434,3 +434,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .treino-com-barra .palco { margin-left: var(--largura-sidebar, 248px); }
   .treino-com-barra .pausa { left: var(--largura-sidebar, 248px); }
 }
+
+/* Recolhida (o treino não cabe ao lado da barra: js/treino/Treino.tsx), a
+   barra abre por cima de tudo, inclusive da camada de pausa. */
+.treino-barra-recolhida .barra-lateral { z-index: calc(var(--z-modal, 1000) + 1); }
+/* O ☰ dela mora no HUD, logo depois do Sair (js/treino/Treino.tsx). */
+.hud .hud-menu { position: static; flex: none; width: 40px; height: 40px; gap: 4px; margin-left: -16px; }
+.hud .hud-menu > span { width: 16px; }
+.hud-menu + .hud-esq { flex: 1; }

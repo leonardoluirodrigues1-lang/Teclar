@@ -360,10 +360,12 @@
 .barra-lateral-conta + .barra-lateral-versao { margin-top: var(--e-2, 8px); }
 
 /* O Solo também tem a barra fixa, e o treino do Solo (.treino-com-barra,
-   no <body> de pages/treino/treino.html) monta a mesma barra. */
+   no <body> de pages/treino/treino.html) monta a mesma barra. Na trilha, se
+   a onda não cabe ao lado dela, a moldura vem com .moldura-recolhida (e o
+   treino sem .treino-com-barra): a barra recolhe para o ☰. */
 @media (min-width: 1024px) {
   .moldura-professor .barra-lateral,
-  .moldura-solo .barra-lateral,
+  .moldura-solo:not(.moldura-recolhida) .barra-lateral,
   .treino-com-barra .barra-lateral {
     transform: none;
     visibility: visible;
@@ -371,13 +373,17 @@
     transition: none;
   }
   .moldura-professor .moldura-conteudo,
-  .moldura-solo .moldura-conteudo {
+  .moldura-solo:not(.moldura-recolhida) .moldura-conteudo {
     left: var(--largura-sidebar, 248px);
     transition: none;
   }
   .moldura-professor .moldura-abrir,
   .moldura-professor .barra-lateral-fechar,
-  .moldura-solo .moldura-abrir,
-  .moldura-solo .barra-lateral-fechar,
+  .moldura-solo:not(.moldura-recolhida) .moldura-abrir,
+  .moldura-solo:not(.moldura-recolhida) .barra-lateral-fechar,
   .treino-com-barra .barra-lateral-fechar { display: none; }
 }
+
+/* Recolhida, a barra abre POR CIMA: o conteúdo não anda e fica com a
+   largura toda (a trilha não se redesenha ao abrir o menu). */
+.moldura-recolhida .moldura-conteudo { left: 0; }

@@ -27,6 +27,11 @@
 // (.moldura-professor, .moldura-solo). O treino do Solo, que não usa a
 // moldura, monta a mesma <BarraLateral> (js/treino/Treino.tsx).
 //
+// Na trilha e no treino do Solo, se a tela não cabe ao lado da barra fixa
+// (useBarraRecolhida), a barra RECOLHE: volta o ☰ e ela abre POR CIMA do
+// conteúdo, que fica com a largura toda; fecha com Esc, clique fora ou ao
+// escolher um item (.moldura-recolhida).
+//
 // Os hrefs são absolutos (/pages/...): a mesma moldura serve a telas de
 // pastas diferentes.
 
@@ -77,6 +82,8 @@ interface PropsMoldura {
   /** Só no Início do Solo: o botão da pessoa sai do topo, porque o nome,
    *  o nível e o XP já estão no bloco Meu progresso. */
   telaDaPessoa?: boolean;
+  /** A tela não cabe ao lado da barra fixa (ver useBarraRecolhida). */
+  recolhida?: boolean;
   /** Classes da caixa do conteúdo (as telas da Escola passam "pagina"). */
   classeDoConteudo?: string;
   children: ReactNode;
@@ -221,14 +228,38 @@ function focaveisDe(barra: HTMLElement): HTMLElement[] {
   return Array.from(barra.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)'));
 }
 
+// A largura da barra fixa (--largura-sidebar, css/base/tokens.css).
+function larguraDaBarra(): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--largura-sidebar')) || 248;
+}
+
+/** true quando a tela NÃO cabe ao lado da barra fixa: aí ela recolhe para o
+ *  ☰. cabe() recebe a largura e a altura que sobram com a barra, medidas
+ *  pela janela, e tudo é recalculado ao redimensionar. Passe um cabe()
+ *  estável (useCallback): trocar a função refaz a medida. */
+export function useBarraRecolhida(cabe: (largura: number, altura: number) => boolean): boolean {
+  const medir = () => !cabe(window.innerWidth - larguraDaBarra(), window.innerHeight);
+  const [recolhida, setRecolhida] = useState(medir);
+  useEffect(() => {
+    const aoMudar = () => setRecolhida(!cabe(window.innerWidth - larguraDaBarra(), window.innerHeight));
+    aoMudar();
+    window.addEventListener('resize', aoMudar);
+    return () => window.removeEventListener('resize', aoMudar);
+  }, [cabe]);
+  return recolhida;
+}
+
 interface PropsBarraLateral {
   modo: ModoDaMoldura;
   aberta: boolean;
   ativo: TelaDaMoldura | null;
   aoFechar: () => void;
+  /** Recolhida, ela abre por cima do conteúdo: um clique fora dela ou num
+   *  item também fecha. */
+  porCima?: boolean;
 }
 
-export function BarraLateral({ modo, aberta, ativo, aoFechar }: PropsBarraLateral) {
+export function BarraLateral({ modo, aberta, ativo, aoFechar, porCima = false }: PropsBarraLateral) {
   const barra = useRef<HTMLElement>(null);
   const botaoFechar = useRef<HTMLButtonElement>(null);
 
@@ -268,6 +299,17 @@ export function BarraLateral({ modo, aberta, ativo, aoFechar }: PropsBarraLatera
     return () => document.removeEventListener('keydown', aoTeclar);
   }, [aberta, aoFechar]);
 
+  // Por cima do conteúdo: o clique fora dela fecha (pointerdown, antes de o
+  // clique chegar ao que está embaixo).
+  useEffect(() => {
+    if (!aberta || !porCima) return;
+    function aoApertar(evento: PointerEvent) {
+      if (!barra.current?.contains(evento.target as Node)) aoFechar();
+    }
+    document.addEventListener('pointerdown', aoApertar);
+    return () => document.removeEventListener('pointerdown', aoApertar);
+  }, [aberta, porCima, aoFechar]);
+
   return (
     // Fechada, ela sai da tela e fica com visibility: hidden: nem o Tab nem
     // o leitor de tela a encontram, sem tirá-la do DOM (tirar mataria a
@@ -277,6 +319,10 @@ export function BarraLateral({ modo, aberta, ativo, aoFechar }: PropsBarraLatera
       id="barra-lateral"
       ref={barra}
       aria-label={NOME_DO_MENU[modo]}
+      // Escolher um item fecha a barra que abre por cima.
+      onClick={(evento) => {
+        if (porCima && (evento.target as Element).closest('.barra-lateral-item')) aoFechar();
+      }}
     >
       <div className="barra-lateral-cabeca">
         {modo === 'professor' ? (
@@ -364,6 +410,7 @@ export function Moldura({
   voltar,
   esconderMenu = false,
   telaDaPessoa = false,
+  recolhida = false,
   classeDoConteudo = '',
   children,
 }: PropsMoldura) {
@@ -409,16 +456,26 @@ export function Moldura({
   // useEffect dela, e uma função nova a cada render religaria o listener.
   const fechar = useRef(() => setAberta(false)).current;
 
+  // A janela cresceu e a barra voltou a ser fixa: ela não fica "aberta por
+  // cima", com o foco preso nela.
+  useEffect(() => {
+    if (!recolhida) setAberta(false);
+  }, [recolhida]);
+
   const papel = sessao.usuario()?.turmas?.[0]?.nome ?? 'Aluno';
 
   return (
-    <div className={`moldura moldura-${modo}` + (aberta ? ' moldura-lateral-aberta' : '')}>
+    <div
+      className={
+        `moldura moldura-${modo}` + (aberta ? ' moldura-lateral-aberta' : '') + (recolhida ? ' moldura-recolhida' : '')
+      }
+    >
       {/* Primeiro Tab da página: pula o topo e a barra (WCAG 2.4.1). */}
       <a className="moldura-pular" href="#moldura-corpo">
         Pular para o conteúdo
       </a>
 
-      <BarraLateral modo={modo} aberta={aberta} ativo={ativo} aoFechar={fechar} />
+      <BarraLateral modo={modo} aberta={aberta} ativo={ativo} aoFechar={fechar} porCima={recolhida} />
 
       {/* Some enquanto a barra está aberta: o X dela é quem fecha. */}
       {!esconderMenu && (
