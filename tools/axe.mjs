@@ -78,6 +78,21 @@ const DIGITAR_ALUNO = `(() => {
   campo.dispatchEvent(new Event('input', { bubbles: true }));
 })()`;
 
+// Digita o texto inteiro do treino no campo de captura (o motor lê o evento
+// 'input', como num teclado de verdade), para abrir o card de conclusão.
+const DIGITAR_LICAO = `(() => {
+  const campo = document.querySelector('.captura');
+  const texto = [...document.querySelectorAll('#texto .c')].map((c) => c.textContent).join('');
+  const definir = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  campo.focus();
+  for (const letra of texto) {
+    definir.call(campo, campo.value + letra);
+    campo.dispatchEvent(new InputEvent('input', { bubbles: true, data: letra, inputType: 'insertText' }));
+  }
+})()`;
+// Só espera mais um passo: o card busca a próxima lição e o histórico.
+const ESPERAR = 'void 0';
+
 const PAGINAS = [
   ['/index.html'],
   ['/pages/login.html'],
@@ -114,6 +129,8 @@ const PAGINAS = [
   ['/pages/solo/configuracoes.html', 'leo'],
   ['/pages/solo/ajuda.html', 'leo'],
   ['/pages/treino/treino.html?exercicio=solo-001', 'leo'],
+  // O card "Lição concluída" do Solo, com o gráfico.
+  ['/pages/treino/treino.html?exercicio=solo-001&concluida', 'leo', DIGITAR_LICAO, ESPERAR, ESPERAR],
   ['/pages/aluno/sala.html?id=turma-2', 'aluno'],
   ['/pages/aluno/atividade.html?turma=turma-2&exercicio=ex-prof-3', 'aluno'],
   ['/pages/aluno/dashboard.html', 'aluno'],
@@ -134,7 +151,7 @@ const CONTRASTE = `(() => {
   for (const el of document.querySelectorAll('body *')) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     const cs = getComputedStyle(el);
-    if (!el.getBoundingClientRect().width || cs.visibility === 'hidden') continue;
+    if (!el.getBoundingClientRect().width || cs.visibility === 'hidden' || cs.opacity === '0') continue;
     if (el.closest('[aria-hidden=true],[hidden],:disabled,[aria-disabled=true]')) continue;
     const pilha = [];
     let opacidade = 1;

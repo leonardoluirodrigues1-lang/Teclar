@@ -67,6 +67,7 @@ import type {
   Mundo,
   ResultadoEnvio,
   SessaoSolo,
+  RespostaSessaoSolo,
   Usuario,
 } from '../nucleo/tipos.js';
 import { MotorDigitacao, type EstadoMotor, type StatusCaractere } from './typingEngine.js';
@@ -74,6 +75,8 @@ import { criarToasts, type Toasts } from '../componentes/toast.js';
 import { Modal, type AcaoModal } from '../componentes/ModalReact.js';
 import { TecladoAbnt2 } from '../componentes/TecladoAbnt2.js';
 import { BarraLateral } from '../componentes/Moldura.js';
+import { ConclusaoSolo, type PropsConclusaoSolo } from './ConclusaoSolo.js';
+import { tentativasDaLicao } from '../utils/desempenho.js';
 import { preferencias } from '../nucleo/preferencias.js';
 import { tocarErro } from '../utils/somDoErro.js';
 import { BlocoDeMetricas, formatarTempo } from './BlocoDeMetricas.js';
@@ -148,6 +151,8 @@ interface ConfigModal {
   acoes: AcaoModal[];
   /** Esc com o modal aberto. Sem ele, o Esc só fecha o modal. */
   aoEsc?: () => void;
+  /** Classe a mais na caixa do modal (o card largo do Solo). */
+  classe?: string;
 }
 
 interface OpcoesModalFim {
@@ -627,27 +632,43 @@ function Treino({ usuario }: PropsTreino) {
     else abrirModalAluno(resultado, corpo);
   }
 
-  async function buscarProximaAtividade(): Promise<DestinoProximaAtividade | null> {
-    if (modoTreino === 'solo') {
-      const [missoes, historico] = await Promise.all([api.solo.missoes(), api.solo.historico()]);
-      const progresso = progressoDoPercurso(
-        ordemDoPercurso(desembrulhar(missoes)),
-        desembrulhar<SessaoSolo>(historico)
-      );
-      if (
-        progresso == null ||
-        progresso.proxima.repetir ||
-        progresso.proxima.licao.exerciseId === exercicioId
-      ) {
-        return null;
-      }
-
-      return {
+  // Solo: a próxima lição do percurso e o histórico (o gráfico do card), numa
+  // ida só. O histórico já inclui a sessão que acabou de ser gravada.
+  async function buscarConclusaoSolo(): Promise<{ proxima: DestinoProximaAtividade | null; historico: SessaoSolo[] }> {
+    const [missoes, resposta] = await Promise.all([api.solo.missoes(), api.solo.historico()]);
+    const historico = desembrulhar<SessaoSolo>(resposta);
+    const progresso = progressoDoPercurso(ordemDoPercurso(desembrulhar(missoes)), historico);
+    if (
+      progresso == null ||
+      progresso.proxima.repetir ||
+      progresso.proxima.licao.exerciseId === exercicioId
+    ) {
+      return { proxima: null, historico };
+    }
+    return {
+      proxima: {
         titulo: progresso.proxima.licao.titulo,
         href: `treino.html?${new URLSearchParams({ exercicio: progresso.proxima.licao.exerciseId })}`,
-      };
-    }
+      },
+      historico,
+    };
+  }
 
+  // Uma busca que não pode prender o card: passou do limite, vira erro.
+  function comTempoLimite<T>(promessa: Promise<T>): Promise<T> {
+    let temporizador: ReturnType<typeof setTimeout> | null = null;
+    const limite = new Promise<never>((_, rejeitar) => {
+      temporizador = setTimeout(
+        () => rejeitar(new Error('A busca pela próxima atividade excedeu o tempo limite.')),
+        TEMPO_MAXIMO_BUSCA_PROXIMA_MS
+      );
+    });
+    return Promise.race([promessa, limite]).finally(() => {
+      if (temporizador != null) clearTimeout(temporizador);
+    });
+  }
+
+  async function buscarProximaAtividade(): Promise<DestinoProximaAtividade | null> {
     if (modoTreino === 'aluno') {
       if (!turmaId) throw new Error('Não foi possível identificar a turma desta atividade.');
       const sala = await api.escola.aluno.sala(turmaId);
@@ -668,18 +689,90 @@ function Treino({ usuario }: PropsTreino) {
     return null;
   }
 
+  // O card "Lição concluída" do Solo: resumo e gráfico lado a lado
+  // (./ConclusaoSolo.tsx). Abre na hora com o resumo; a próxima lição e o
+  // gráfico chegam quando o back responder.
+  function abrirConclusaoSolo(metricas: DadosSessaoTreino, resultado: ResultadoEnvio | null) {
+    const recompensa = resultado?.ok === true ? (resultado.resposta as RespostaSessaoSolo) : null;
+    const naFila = resultado?.enfileirada === true;
+    const atual = { id: recompensa?.id ?? null, wpm: metricas.wpm, data: new Date().toISOString() };
+    const avisoDaFila = 'Sem conexão agora. A sessão foi guardada e será enviada quando a rede voltar.';
+
+    const voltarATrilha = () => {
+      motor.current?.destruir();
+      motor.current = null;
+      location.replace(ROTA_TRILHA_SOLO);
+    };
+
+    function conteudo(tentativas: PropsConclusaoSolo['tentativas'], avisos: string[]): ReactNode {
+      return (
+        <ConclusaoSolo
+          metricas={metricas}
+          corrigidos={corrigidos.current}
+          recompensa={recompensa}
+          tentativas={tentativas}
+          avisos={naFila ? [avisoDaFila, ...avisos] : avisos}
+        />
+      );
+    }
+
+    // Próxima lição (principal) quando há; Refazer, secundária; Voltar à
+    // trilha discreta ao lado da próxima, e principal sem ela (a última lição).
+    function acoes(proxima: DestinoProximaAtividade | null, pendente: boolean): AcaoModal[] {
+      const semProxima = !proxima && !pendente;
+      return [
+        ...(proxima
+          ? [{ rotulo: 'Próxima lição', principal: true, aoClicar: () => location.replace(proxima.href) }]
+          : []),
+        { rotulo: 'Refazer atividade', aoClicar: reiniciarAtividade },
+        { rotulo: 'Voltar à trilha', principal: semProxima, discreta: !semProxima, aoClicar: voltarATrilha },
+      ];
+    }
+
+    const chave = abrirModal({
+      eyebrow: 'Lição concluída',
+      titulo: exercicio.current?.titulo ?? 'Lição',
+      classe: 'modal-conclusao-solo',
+      conteudo: conteudo(naFila ? null : 'carregando', naFila ? [] : ['Verificando a próxima lição…']),
+      acoes: acoes(null, !naFila),
+      aoEsc: voltarATrilha,
+    });
+    // Sem rede não há o que buscar: o card fica com o resumo.
+    if (naFila) return;
+
+    const atualizar = (
+      tentativas: PropsConclusaoSolo['tentativas'],
+      avisos: string[],
+      proxima: DestinoProximaAtividade | null
+    ) =>
+      setModal((aberto) =>
+        aberto?.chave === chave
+          ? { ...aberto, conteudo: conteudo(tentativas, avisos), acoes: acoes(proxima, false) }
+          : aberto
+      );
+
+    comTempoLimite(buscarConclusaoSolo())
+      .then(({ proxima, historico }) => {
+        const avisos = proxima ? [`A seguir: ${proxima.titulo}`] : ['Você concluiu todas as lições da trilha.'];
+        atualizar(tentativasDaLicao(historico, exercicioId, atual), avisos, proxima);
+      })
+      .catch((erro) => {
+        console.error(erro);
+        atualizar(null, ['Não foi possível verificar a próxima lição agora. Você pode voltar à trilha.'], null);
+      });
+  }
+
   function abrirModalConclusao(
     metricas: DadosSessaoTreino,
     resultado: ResultadoEnvio | null
   ) {
-    const recompensa =
-      modoTreino === 'solo' &&
-      resultado?.ok === true &&
-      'xpGanho' in resultado.resposta
-        ? resultado.resposta
-        : null;
+    if (modoTreino === 'solo') {
+      abrirConclusaoSolo(metricas, resultado);
+      return;
+    }
+    // Daqui para baixo: aluno e prévia (o Solo saiu acima).
     const recorde = resultado?.ok === true && resultado.resposta.recordePessoal === true;
-    // Aluno: nível escolar que o POST /sessoes devolve (o do Solo vem na recompensa).
+    // Aluno: nível escolar que o POST /sessoes devolve.
     const novoNivel =
       modoTreino === 'aluno' && resultado?.ok === true && resultado.resposta.subiuDeNivel === true
         ? resultado.resposta.nivelAtual
@@ -693,17 +786,13 @@ function Treino({ usuario }: PropsTreino) {
     const consultaPendente = modoTreino !== 'previa' && resultado?.enfileirada !== true;
     const consultaIndisponivel = resultado?.enfileirada === true;
 
-    // Solo: o caminho. Aluno: a sala da turma de onde veio. Prévia: a página
-    // que abriu a prévia (Biblioteca, turma...), se for deste site.
+    // Aluno: a sala da turma de onde veio. Prévia: a página que abriu a
+    // prévia (Biblioteca, turma...), se for deste site.
     const voltarParaAtividades = () => {
       motor.current?.destruir();
       motor.current = null;
       location.replace(
-        modoTreino === 'solo'
-          ? ROTA_TRILHA_SOLO
-          : modoTreino === 'aluno'
-            ? rotaInicial('aluno', null, turmaId)
-            : paginaDeOrigem() ?? guarda.casa()
+        modoTreino === 'aluno' ? rotaInicial('aluno', null, turmaId) : paginaDeOrigem() ?? guarda.casa()
       );
     };
 
@@ -721,12 +810,6 @@ function Treino({ usuario }: PropsTreino) {
           )}
           {modoTreino !== 'previa' && !pendente && !falha && proxima == null && (
             <p>Você concluiu a sequência de atividades.</p>
-          )}
-          {recompensa && (
-            <p>
-              +{recompensa.xpGanho} XP · Nível {recompensa.nivelAtual}
-              {recompensa.subiuDeNivel ? ' · Novo nível alcançado' : ''}
-            </p>
           )}
           {recorde && <p>Novo recorde!</p>}
           {novoNivel != null && <p>Você subiu para o Nível {novoNivel}!</p>}
@@ -781,18 +864,7 @@ function Treino({ usuario }: PropsTreino) {
 
     if (!consultaPendente) return;
 
-    let temporizadorBusca: ReturnType<typeof setTimeout> | null = null;
-    const buscaComLimite = Promise.race([
-      buscarProximaAtividade(),
-      new Promise<never>((_, rejeitar) => {
-        temporizadorBusca = setTimeout(
-          () => rejeitar(new Error('A busca pela próxima atividade excedeu o tempo limite.')),
-          TEMPO_MAXIMO_BUSCA_PROXIMA_MS
-        );
-      }),
-    ]);
-
-    buscaComLimite
+    comTempoLimite(buscarProximaAtividade())
       .then((proxima) => {
         setModal((atual) =>
           atual?.chave === chaveConclusao
@@ -817,9 +889,6 @@ function Treino({ usuario }: PropsTreino) {
               }
             : atual
         );
-      })
-      .finally(() => {
-        if (temporizadorBusca != null) clearTimeout(temporizadorBusca);
       });
   }
 
@@ -1066,6 +1135,7 @@ function Treino({ usuario }: PropsTreino) {
           titulo={modal.titulo}
           acoes={modal.acoes}
           aoEsc={modal.aoEsc}
+          classe={modal.classe}
           // Quem estava digitando continua teclando por um instante: o foco
           // fica na caixa para o Espaço não acionar "Próxima lição".
           focoNaCaixa

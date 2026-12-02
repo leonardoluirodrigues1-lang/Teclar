@@ -39,6 +39,16 @@ interface PropsGrafico {
   descricao: string;
   /** Unidade nas dicas ("PPM", "%"), uma por série. */
   unidades?: string[];
+  /** Linha: o índice do ponto que aparece maior (a tentativa atual). */
+  destaque?: number;
+  /** Os nomes dos eixos, escritos ao lado deles. */
+  eixos?: { x: string; y: string };
+}
+
+// Raio do ponto da linha: o destacado é maior, os outros têm o tamanho de sempre.
+function raioDosPontos(quantos: number, destaque?: number): number | number[] {
+  if (destaque == null) return 3;
+  return Array.from({ length: quantos }, (_, i) => (i === destaque ? 7 : 3));
 }
 
 const CORES = ['#ffffff', '#9a9a9a'];
@@ -51,7 +61,7 @@ function formatar(valor: number | null | undefined, unidade = ''): string {
   return unidade === '%' ? `${numero}%` : unidade ? `${numero} ${unidade}` : numero;
 }
 
-export function Grafico({ tipo, rotulos, series, descricao, unidades = [] }: PropsGrafico) {
+export function Grafico({ tipo, rotulos, series, descricao, unidades = [], destaque, eixos }: PropsGrafico) {
   const tela = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -69,7 +79,7 @@ export function Grafico({ tipo, rotulos, series, descricao, unidades = [] }: Pro
           backgroundColor: tipo === 'bar' ? CORES[i % CORES.length] : CORES[i % CORES.length],
           borderWidth: 2,
           borderDash: i === 1 && tipo === 'line' ? [6, 4] : [],
-          pointRadius: tipo === 'line' ? 3 : 0,
+          pointRadius: tipo === 'line' ? raioDosPontos(serie.dados.length, destaque) : 0,
           pointBackgroundColor: CORES[i % CORES.length],
           // null é buraco: o gráfico não liga dois pontos por cima de um dia sem dado.
           spanGaps: false,
@@ -83,8 +93,17 @@ export function Grafico({ tipo, rotulos, series, descricao, unidades = [] }: Pro
         animation: querMenosMovimento() ? false : { duration: 300 },
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { grid: { color: GRADE }, ticks: { color: TEXTO, font: { family: 'Inter' } } },
-          y: { beginAtZero: true, grid: { color: GRADE }, ticks: { color: TEXTO, font: { family: 'Inter' } } },
+          x: {
+            grid: { color: GRADE },
+            ticks: { color: TEXTO, font: { family: 'Inter' } },
+            title: { display: eixos != null, text: eixos?.x, color: TEXTO, font: { family: 'Inter' } },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: GRADE },
+            ticks: { color: TEXTO, font: { family: 'Inter' } },
+            title: { display: eixos != null, text: eixos?.y, color: TEXTO, font: { family: 'Inter' } },
+          },
         },
         plugins: {
           legend: {
@@ -103,7 +122,7 @@ export function Grafico({ tipo, rotulos, series, descricao, unidades = [] }: Pro
 
     const grafico = new Chart(tela.current, configuracao);
     return () => grafico.destroy();
-  }, [tipo, rotulos.join('|'), JSON.stringify(series), unidades.join('|')]);
+  }, [tipo, rotulos.join('|'), JSON.stringify(series), unidades.join('|'), destaque, eixos?.x, eixos?.y]);
 
   return (
     <div className="grafico">

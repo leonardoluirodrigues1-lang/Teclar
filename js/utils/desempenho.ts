@@ -170,3 +170,30 @@ export function semanaDeDias(
     return { dia, ...rotulo, treinou: treinados.has(dia), futuro: dia > hoje };
   });
 }
+
+// --- Minha evolução nesta lição (card de conclusão do Solo) ----------------
+
+export interface TentativaDaLicao {
+  /** null: a tentativa ainda não chegou ao back (ficou na fila sem rede). */
+  id: string | null;
+  wpm: number;
+  data: string;
+}
+
+/**
+ * As tentativas CONCLUÍDAS de uma lição, em ordem cronológica, terminando
+ * na que acabou de ser feita. `historico` vem de GET /solo/historico (da
+ * mais antiga para a mais recente) e pode já trazer a atual: ela sai de lá
+ * pelo id e entra uma vez só, no fim, com o PPM que o treino calculou —
+ * assim o último ponto do gráfico é o mesmo número do resumo.
+ */
+export function tentativasDaLicao(
+  historico: { id: string; exerciseId: string; wpm: number; concluida: boolean; data: string }[],
+  exerciseId: string,
+  atual: TentativaDaLicao
+): TentativaDaLicao[] {
+  const anteriores = historico
+    .filter((s) => s.exerciseId === exerciseId && s.concluida && s.id !== atual.id)
+    .map((s) => ({ id: s.id, wpm: s.wpm, data: s.data }));
+  return [...anteriores, atual];
+}

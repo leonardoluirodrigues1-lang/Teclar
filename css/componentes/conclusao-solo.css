@@ -1,0 +1,114 @@
+/* ============================================================================
+   TECLAR — conclusao-solo.css
+   O card "Lição concluída" do Solo (js/treino/ConclusaoSolo.tsx), dentro do
+   modal de fim do treino (componentes/modais.css). Por que um arquivo só
+   dele: o card do Solo é mais largo e tem resumo e gráfico lado a lado; o
+   modal do aluno e da prévia continua com o desenho de modais.css.
+   Mesma identidade do resto: fundo escuro do modal, mono nos rótulos e nos
+   números, Inter no texto.
+   ========================================================================== */
+
+/* Duas classes: vence o max-width: 440px de .modal. */
+.modal.modal-conclusao-solo { max-width: 960px; }
+
+.conclusao-solo { color: var(--cor-texto-suave, #c4c4c4); }
+
+/* --- cabeçalho: XP, nível, recorde ---------------------------------------- */
+.conclusao-selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conclusao-selo {
+  padding: 6px 12px;
+  border-radius: var(--raio-total, 9999px);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--cor-texto, #fff);
+}
+.conclusao-aviso { margin-top: 12px; font-size: 14px; }
+
+/* --- resumo à esquerda, gráfico à direita ---------------------------------- */
+.conclusao-grade {
+  display: grid;
+  gap: 28px;
+  margin-top: 24px;
+}
+/* Notebook e para cima: lado a lado. Abaixo disso, empilhados. */
+@media (min-width: 900px) {
+  .conclusao-grade { grid-template-columns: minmax(250px, 300px) 1fr; }
+}
+
+.conclusao-rotulo {
+  margin: 0 0 14px;
+  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: inherit;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave, #c4c4c4);
+}
+
+.conclusao-resumo dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.conclusao-resumo dt {
+  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave, #c4c4c4);
+}
+.conclusao-resumo dd {
+  margin: 6px 0 0;
+  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--cor-texto, #fff);
+}
+
+/* PPM e precisão: o destaque. */
+.conclusao-principais dd { font-size: 48px; font-weight: var(--peso-medio, 500); line-height: 1; }
+.conclusao-principais dd.abaixo { color: var(--cor-erro, #ff5a5a); }
+.conclusao-unidade { font-size: 0.5em; margin-left: 2px; }
+
+/* Acertos, erros, corrigidos e tempo: agrupados embaixo, menores. */
+.conclusao-resumo .conclusao-secundarias {
+  gap: 16px 12px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.conclusao-secundarias dd { font-size: 22px; }
+
+/* --- gráfico --------------------------------------------------------------- */
+.conclusao-evolucao { min-width: 0; }
+.conclusao-evolucao .grafico { position: relative; height: 220px; }
+.conclusao-nota { margin-top: 10px; font-size: 14px; }
+
+.conclusao-numeros { margin-top: 10px; font-size: 14px; }
+.conclusao-numeros summary { cursor: pointer; color: var(--cor-texto-suave, #c4c4c4); }
+.conclusao-numeros summary:hover { color: var(--cor-texto, #fff); }
+.conclusao-numeros table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.conclusao-numeros th,
+.conclusao-numeros td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.conclusao-numeros th {
+  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: inherit;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.conclusao-numeros td { color: var(--cor-texto, #fff); }

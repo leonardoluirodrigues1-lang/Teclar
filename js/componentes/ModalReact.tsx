@@ -94,6 +94,8 @@ interface PropsModal {
   /** Conteúdo que pode crescer (a importação por CSV): o modal cabe na
    *  janela, título e botões ficam à vista e só o corpo rola. */
   rolaPorDentro?: boolean;
+  /** Classe a mais na caixa (ex.: o card largo de conclusão do Solo). */
+  classe?: string;
   children?: ReactNode;
 }
 
@@ -119,6 +121,7 @@ export const Modal = forwardRef<ModalHandle, PropsModal>(function Modal(
     aoFechar,
     focoNaCaixa = false,
     rolaPorDentro = false,
+    classe = '',
     children,
   },
   ref
@@ -244,7 +247,7 @@ export const Modal = forwardRef<ModalHandle, PropsModal>(function Modal(
       onClick={aoClicarOverlay}
     >
       <div
-        className={rolaPorDentro ? 'modal vidro modal-rola-dentro' : 'modal vidro'}
+        className={'modal vidro' + (rolaPorDentro ? ' modal-rola-dentro' : '') + (classe ? ` ${classe}` : '')}
         ref={caixa}
         role="dialog"
         aria-modal="true"
