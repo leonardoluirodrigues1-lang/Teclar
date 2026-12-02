@@ -73,7 +73,8 @@ interface PropsMoldura {
   /** true enquanto o tutorial está na tela: o botão redondo cairia em cima
    *  dos pontinhos e dos botões do rodapé dele. */
   esconderMenu?: boolean;
-  /** Só no painel do Solo: o nome da pessoa é o título, no topo. */
+  /** Só no Início do Solo: o botão da pessoa sai do topo, porque o nome,
+   *  o nível e o XP já estão no bloco Meu progresso. */
   telaDaPessoa?: boolean;
   /** Classes da caixa do conteúdo (as telas da Escola passam "pagina"). */
   classeDoConteudo?: string;
@@ -456,7 +457,6 @@ export function Moldura({
               // aparece sempre aberta na tela larga): no topo seria a segunda.
               !telaDaPessoa && modo === 'aluno' && <span className="moldura-marca">TECLAR</span>
             )}
-            {telaDaPessoa && <h1 className="moldura-titulo-pessoa">{sessao.nomeExibicao()}</h1>}
           </div>
           {telaDaPessoa || modo === 'professor' ? null : modo === 'solo' ? (
             <BotaoPessoaSolo campanha={campanha} xpPorNivel={xpPorNivel} />

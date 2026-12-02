@@ -252,7 +252,8 @@ function PainelPersonagem({ nome, campanha, estatisticas, indicadores, xpPorNive
       <AnelXp progresso={progresso} />
 
       <div className="lobby-identidade">
-        {/* <p>, e não <h1>: o título da tela é o nome no topo da moldura. */}
+        {/* O nome aparece só aqui (não no topo da moldura). <p>: o <h1> da
+            tela é o "Início" escondido, no começo do <main>. */}
         <p className="lobby-nome">{nome}</p>
         {/* aria-hidden: o anel já diz isto a quem ouve a tela. */}
         <p className="lobby-xp-texto" aria-hidden="true">
@@ -317,7 +318,19 @@ function sessoesDoRitmo(sessoes: SessaoSolo[]): SessaoSolo[] {
 // do trecho vale 100%; as outras, a fração dela.
 function GraficoRitmo({ sessoes }: { sessoes: SessaoSolo[] }) {
   const recentes = sessoesDoRitmo(sessoes);
-  if (recentes.length < MINIMO_PARA_O_RITMO) return null;
+  // Poucas sessões: o lugar do ritmo fica, com o que falta para ele aparecer.
+  if (recentes.length < MINIMO_PARA_O_RITMO) {
+    const faltam = MINIMO_PARA_O_RITMO - recentes.length;
+    return (
+      <div className="lobby-ritmo">
+        <span className="lobby-rotulo">Ritmo</span>
+        <p className="lobby-frase">
+          O ritmo mostra o PPM dos seus últimos treinos e aparece a partir de {MINIMO_PARA_O_RITMO} treinos
+          concluídos. {faltam === 1 ? 'Falta 1.' : `Faltam ${faltam}.`}
+        </p>
+      </div>
+    );
+  }
 
   // Math.max(1, ...) para um trecho todo em 0 PPM não dividir por zero.
   const maior = Math.max(1, ...recentes.map((s) => s.wpm));
@@ -636,8 +649,8 @@ function Lobby() {
 
   return (
     // A moldura do Solo, com o item Início marcado. telaDaPessoa: esta É a
-    // tela do botão da pessoa, então ele sai e o nome vira o título, no
-    // topo à esquerda.
+    // tela do botão da pessoa, então ele sai do topo (o nome fica só no
+    // bloco Meu progresso).
     <Moldura ativo="inicio" telaDaPessoa>
       <div className="lobby-pagina">
         <nav className="lobby-caminhos" aria-label="Ver mais">
@@ -650,7 +663,10 @@ function Lobby() {
             se anuncia sozinho, e o anel de XP tem o próprio rótulo. Uma
             região viva por fora faria o leitor de tela ler a mesma coisa
             duas vezes. */}
-        <main className="lobby-conteudo">{renderizarCorpo()}</main>
+        <main className="lobby-conteudo">
+          <h1 className="sr-only">Início</h1>
+          {renderizarCorpo()}
+        </main>
       </div>
     </Moldura>
   );
