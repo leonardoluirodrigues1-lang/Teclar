@@ -321,7 +321,7 @@ function Estatisticas({ usuario }: PropsEstatisticas) {
   }
 
   return (
-    <Moldura ativo={null} voltar={{ href: '/pages/solo/dashboard.html', rotulo: 'Início' }} classeDoConteudo="tela">
+    <Moldura ativo="estatisticas" classeDoConteudo="tela">
     <section className="painel vidro estatisticas" aria-labelledby="titulo">
 
       <header className="cabecalho">

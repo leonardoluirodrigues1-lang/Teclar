@@ -46,6 +46,7 @@ export type ModoDaMoldura = 'solo' | 'professor' | 'aluno';
 export type TelaDaMoldura =
   | 'inicio'
   | 'caminho'
+  | 'estatisticas'
   | 'configuracoes'
   | 'ajuda'
   | 'turmas'
@@ -134,6 +135,7 @@ function itensDo(modo: ModoDaMoldura): Item[] {
   return [
     { tela: 'inicio', rotulo: 'Início', href: '/pages/solo/dashboard.html', icone: ICONES.inicio },
     { tela: 'caminho', rotulo: 'Trilha de exercícios', href: '/pages/solo/caminho.html', icone: ICONES.trilha },
+    { tela: 'estatisticas', rotulo: 'Estatísticas', href: '/pages/solo/estatisticas.html', icone: ICONES.relatorios },
     { tela: 'ajuda', rotulo: 'Ajuda e sobre', href: '/pages/solo/ajuda.html', icone: ICONES.ajuda },
   ];
 }

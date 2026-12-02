@@ -1332,28 +1332,7 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
    Dashboard na moldura
 
    O conteúdo e o layout são os de sempre. Só desce para o topo fixo da
-   moldura caber em cima, e ganha a linha com "Voltar ao caminho" e
-   "Estatísticas".
+   moldura caber em cima. Estatísticas fica na barra lateral.
    ------------------------------------------------------------------------- */
 .moldura .lobby-pagina { padding-top: 104px; }
-
-.lobby-caminhos {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--e-4, 16px);
-}
-.lobby-caminhos-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
-  font-size: 10px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.55);
-  transition: color var(--t-rapido, 160ms) var(--curva, ease-out);
-}
-.lobby-caminhos-link:hover { color: var(--cor-texto, #fff); }
-
-.lobby-caminhos { align-items: center; }
 

@@ -92,8 +92,6 @@ import { useEstrelasNovas } from '../utils/estrelasJaVistas.js';
 // O caminho das lições, vizinho desta em pages/solo/. Caminho relativo: as
 // duas moram na mesma pasta.
 const ROTA_CAMINHO = 'caminho.html';
-// A tela de estatísticas, também vizinha. Chega-se a ela só por aqui.
-const ROTA_ESTATISTICAS = 'estatisticas.html';
 
 // Quantas sessões o gráfico de ritmo mostra, e a partir de quantas ele
 // aparece: com duas barrinhas não há ritmo nenhum para ler.
@@ -653,12 +651,6 @@ function Lobby() {
     // bloco Meu progresso).
     <Moldura ativo="inicio" telaDaPessoa>
       <div className="lobby-pagina">
-        <nav className="lobby-caminhos" aria-label="Ver mais">
-          <a className="lobby-caminhos-link" href={ROTA_ESTATISTICAS}>
-            Estatísticas <span aria-hidden="true">→</span>
-          </a>
-        </nav>
-
         {/* Sem aria-live neste invólucro: o PainelErro já é role="status" e
             se anuncia sozinho, e o anel de XP tem o próprio rótulo. Uma
             região viva por fora faria o leitor de tela ler a mesma coisa
