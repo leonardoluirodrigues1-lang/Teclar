@@ -42,6 +42,7 @@ export type ModoDaMoldura = 'solo' | 'professor' | 'aluno';
 
 /** Qual item da barra lateral é a tela atual. */
 export type TelaDaMoldura =
+  | 'inicio'
   | 'caminho'
   | 'configuracoes'
   | 'ajuda'
@@ -59,7 +60,7 @@ export interface Voltar {
 
 // Os "voltar" mais comuns, para as telas não repetirem o texto.
 export const VOLTAR_TURMAS: Voltar = { href: '/pages/professor/turmas.html', rotulo: 'Minhas turmas' };
-export const VOLTAR_INICIO_SOLO: Voltar = { href: '/pages/solo/caminho.html', rotulo: 'Início' };
+export const VOLTAR_INICIO_SOLO: Voltar = { href: '/pages/solo/dashboard.html', rotulo: 'Início' };
 
 interface PropsMoldura {
   modo?: ModoDaMoldura;
@@ -126,7 +127,7 @@ function itensDo(modo: ModoDaMoldura): Item[] {
     ];
   }
   return [
-    { tela: 'caminho', rotulo: 'Início', href: '/pages/solo/caminho.html', icone: ICONES.inicio },
+    { tela: 'inicio', rotulo: 'Início', href: '/pages/solo/dashboard.html', icone: ICONES.inicio },
     { tela: 'ajuda', rotulo: 'Ajuda e sobre', href: '/pages/solo/ajuda.html', icone: ICONES.ajuda },
   ];
 }

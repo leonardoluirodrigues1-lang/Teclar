@@ -127,16 +127,18 @@ export const ROTA_LANDING = '/index.html';
 
 /** A casa de cada modo da conta e a do aluno. */
 export const ROTA_INICIAL = {
-  // O CAMINHO das lições. Quem ainda não tem campanha é mandado de lá para
-  // o dashboard (pages/solo/dashboard.html), que é onde mora o convite de
-  // começar — ver o fim de js/solo/Caminho.tsx.
-  solo: '/pages/solo/caminho.html',
+  // A página Início (pages/solo/dashboard.html): progresso, prática e a
+  // próxima lição. Quem ainda não tem campanha ganha uma lá mesmo.
+  solo: '/pages/solo/dashboard.html',
   // As TURMAS, com a barra lateral (o "Trocar de modo" leva à tela de modo).
   // O antigo professor/dashboard.html (lista mínima) foi apagado.
   professor: '/pages/professor/turmas.html',
   // A sala dele. Sem ?id= a própria sala descobre qual é (js/aluno/Sala.tsx).
   aluno: '/pages/aluno/sala.html',
 } as const;
+
+/** A trilha de lições do Solo: para onde o treino volta. */
+export const ROTA_TRILHA_SOLO = '/pages/solo/caminho.html';
 
 /**
  * Para onde "voltar ao início" leva quem já está navegando (guarda.casa()).

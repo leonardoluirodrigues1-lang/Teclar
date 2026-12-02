@@ -1,7 +1,7 @@
 // Caminho.tsx — pages/solo/caminho.html
-// A casa do mundo Solo (ROTA_INICIAL.solo em js/config.ts): as lições como
-// pedras numa trilha, UM NÍVEL POR VEZ. Substitui a antiga lista agrupada
-// (a antiga campanhas.html).
+// A trilha de lições do Solo (ROTA_TRILHA_SOLO em js/config.ts; a casa do
+// modo é o Início, js/solo/Lobby.tsx): as lições como pedras numa trilha,
+// UM NÍVEL POR VEZ. Substitui a antiga lista agrupada (campanhas.html).
 //
 // Por que um nível por vez: são 76 lições em 10 níveis, e todas de uma vez
 // entulham a tela. A trilha serpenteia pela largura com as pedras do nível

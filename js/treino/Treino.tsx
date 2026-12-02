@@ -56,7 +56,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CONFIG, ROTA_INICIAL, rotaInicial } from '../config.js';
+import { CONFIG, ROTA_TRILHA_SOLO, rotaInicial } from '../config.js';
 import { api, filaSessoes } from '../nucleo/api.js';
 import { sessao } from '../nucleo/sessao.js';
 import { guarda } from '../nucleo/guarda.js';
@@ -259,13 +259,13 @@ function Treino({ usuario }: PropsTreino) {
   function sair() {
     motor.current?.destruir();
     motor.current = null;
-    location.replace(modoTreino === 'solo' ? ROTA_INICIAL.solo : guarda.casa());
+    location.replace(modoTreino === 'solo' ? ROTA_TRILHA_SOLO : guarda.casa());
   }
 
   // Atividade bloqueada: volta para o caminho ou a sala, que mostram o aviso
   // (componentes/AvisoBloqueada.tsx).
   function voltarBloqueada() {
-    const destino = new URL(modoTreino === 'solo' ? ROTA_INICIAL.solo : guarda.casa(), location.origin);
+    const destino = new URL(modoTreino === 'solo' ? ROTA_TRILHA_SOLO : guarda.casa(), location.origin);
     destino.searchParams.set('bloqueada', '1');
     location.replace(destino);
   }
@@ -699,7 +699,7 @@ function Treino({ usuario }: PropsTreino) {
       motor.current = null;
       location.replace(
         modoTreino === 'solo'
-          ? ROTA_INICIAL.solo
+          ? ROTA_TRILHA_SOLO
           : modoTreino === 'aluno'
             ? rotaInicial('aluno', null, turmaId)
             : paginaDeOrigem() ?? guarda.casa()

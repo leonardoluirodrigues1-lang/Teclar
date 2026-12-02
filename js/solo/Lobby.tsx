@@ -1,8 +1,9 @@
 // Lobby.tsx — pages/solo/dashboard.html
-// O dashboard do Solo. Deixou de ser a casa do modo (ROTA_INICIAL em
-// js/config.ts agora é o caminho): chega-se aqui pelo botão da pessoa, no
-// topo do caminho. Quem cai aqui sem campanha (link direto) vai para o
-// caminho, que cria a campanha e mostra o tutorial.
+// A página Início do Solo: a casa do modo (ROTA_INICIAL.solo em
+// js/config.ts), para onde a pessoa vai ao escolher Solo e entrar. Três
+// blocos: Meu progresso, Minha prática e Continuar de onde parou. Quem
+// chega sem campanha (primeira vez) ganha uma aqui (POST /solo/campanha,
+// idempotente) e vê a primeira lição. O tutorial continua na trilha.
 //
 // O lobby NÃO é uma lista de campanhas, e isso vem do banco, não de gosto:
 // a tabela CampanhasSolo tem quatro colunas — CampanhaID, JogadorID,
@@ -12,8 +13,8 @@
 // seria adivinhação. Então o jogador tem UMA campanha, e esta tela é a
 // porta dela.
 //
-// GET /solo/campanha devolve null quando não há campanha; aqui isso manda
-// para o caminho (ver acima), que é quem cria.
+// GET /solo/campanha devolve null quando não há campanha; aqui isso cria
+// a campanha (ver acima).
 //
 // Nada de personagem é inventado nesta tela: nem campo no formulário (não
 // há formulário), nem chave no localStorage. O que fica guardado é o id da
@@ -56,7 +57,7 @@ import { comPpm } from '../componentes/Ppm.js';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, mensagemDaFalha } from '../nucleo/api.js';
+import { api, filaSessoes, mensagemDaFalha } from '../nucleo/api.js';
 import { CONFIG } from '../config.js';
 import { sessao } from '../nucleo/sessao.js';
 import { guarda } from '../nucleo/guarda.js';
@@ -69,7 +70,7 @@ import type {
 } from '../nucleo/tipos.js';
 import { PainelErro } from '../componentes/PainelErro.js';
 import { progressoDe, type ProgressoXp } from '../componentes/BarraXp.js';
-import { Moldura, VOLTAR_INICIO_SOLO } from '../componentes/Moldura.js';
+import { Moldura } from '../componentes/Moldura.js';
 import { Estrela } from '../componentes/Estrela.js';
 import { NumeroQueConta } from '../componentes/NumeroQueConta.js';
 import { desembrulhar } from '../componentes/listaExercicios.js';
@@ -82,7 +83,6 @@ import {
 import {
   ordemDoPercurso,
   progressoDoPercurso,
-  textoDoBotao,
   type ProgressoDoPercurso,
 } from '../utils/percurso.js';
 import { contagem, numero, porcentagem } from '../utils/formato.js';
@@ -247,7 +247,8 @@ function PainelPersonagem({ nome, campanha, estatisticas, indicadores, xpPorNive
   const progresso = progressoDe(campanha, xpPorNivel);
 
   return (
-    <article className="painel vidro lobby-personagem">
+    <article className="painel vidro lobby-personagem" aria-labelledby="lobby-titulo-progresso">
+      <h2 className="lobby-rotulo" id="lobby-titulo-progresso">Meu progresso</h2>
       <AnelXp progresso={progresso} />
 
       <div className="lobby-identidade">
@@ -275,10 +276,6 @@ function PainelPersonagem({ nome, campanha, estatisticas, indicadores, xpPorNive
         />
         <Metrica rotulo="Lições concluídas" valor={contagem(estatisticas?.licoesConcluidas)} />
       </div>
-
-      <a className="lobby-cartao-rodape" href={ROTA_CAMINHO}>
-        Continuar <span aria-hidden="true">→</span>
-      </a>
     </article>
   );
 }
@@ -355,8 +352,8 @@ interface PropsSequencia {
 
 function PainelSequencia({ dias, sequencia, sessoes, ehEstrelaNova }: PropsSequencia) {
   return (
-    <article className="painel vidro lobby-sequencia">
-      <span className="lobby-rotulo">Sequência</span>
+    <article className="painel vidro lobby-sequencia" aria-labelledby="lobby-titulo-pratica">
+      <h2 className="lobby-rotulo" id="lobby-titulo-pratica">Minha prática</h2>
 
       {/* <ul> e não um monte de <div>: são sete itens de uma lista, e o
           leitor de tela anuncia quantos são. A letra embaixo do quadrado
@@ -387,9 +384,15 @@ function PainelSequencia({ dias, sequencia, sessoes, ehEstrelaNova }: PropsSeque
 }
 
 // Faixa "continuar de onde parou"
-// Qual lição e qual verbo (Continuar / Começar / Repetir a última) vêm de
-// utils/percurso.ts — a mesma regra da pedra acesa de caminho.html, então as
-// duas telas sempre apontam para a mesma lição com o mesmo texto.
+// Qual lição vem de utils/percurso.ts — a mesma regra da pedra acesa de
+// caminho.html, então as duas telas sempre apontam para a mesma lição.
+
+// O texto do único botão da faixa.
+function textoDoBotao(progresso: ProgressoDoPercurso): string {
+  if (progresso.proxima.repetir) return 'Repetir a última lição';
+  if (progresso.ultimaFeita == null) return 'Começar primeira lição';
+  return 'Continuar lição';
+}
 
 // O mesmo endereço que a pedra da lição usa em caminho.html.
 function hrefDoTreino(licao: Missao): string {
@@ -407,9 +410,9 @@ function FaixaContinuar({ progresso }: { progresso: ProgressoDoPercurso | null }
   // com o botão levando às lições — que é o que o lobby sempre fez.
   if (progresso == null) {
     return (
-      <section className="painel vidro lobby-faixa" aria-label="Continuar">
+      <section className="painel vidro lobby-faixa" aria-labelledby="lobby-titulo-continuar">
         <div className="lobby-faixa-texto">
-          <span className="lobby-rotulo">Continuar de onde parou</span>
+          <h2 className="lobby-rotulo" id="lobby-titulo-continuar">Continuar de onde parou</h2>
           <p className="lobby-faixa-titulo">Suas lições</p>
         </div>
         <a className="btn btn-solido tecla tecla-clara lobby-faixa-acao" href={ROTA_CAMINHO}>
@@ -423,17 +426,15 @@ function FaixaContinuar({ progresso }: { progresso: ProgressoDoPercurso | null }
   const nuncaTreinou = progresso.ultimaFeita == null;
   const tempo = tempoEmMinutos(licao.tempoLimiteSegundos);
   return (
-    <section className="painel vidro lobby-faixa" aria-label="Continuar de onde parou">
+    <section className="painel vidro lobby-faixa" aria-labelledby="lobby-titulo-continuar">
       <div className="lobby-faixa-texto">
-        <span className="lobby-rotulo">
+        <h2 className="lobby-rotulo" id="lobby-titulo-continuar">
           {nuncaTreinou ? 'Sua primeira lição' : 'Continuar de onde parou'}
-        </span>
+        </h2>
         <p className="lobby-faixa-titulo">{licao.titulo}</p>
         <ul className="lobby-pilulas">
           <li className="lobby-pilula">Nível {licao.nivel}</li>
-          <li className="lobby-pilula" aria-label={`Tempo: ${tempo}`}>
-            {tempo}
-          </li>
+          <li className="lobby-pilula">Duração {tempo}</li>
         </ul>
       </div>
       <a className="btn btn-solido tecla tecla-clara lobby-faixa-acao" href={hrefDoTreino(licao)}>
@@ -514,6 +515,10 @@ function Lobby() {
 
     async function carregar() {
       setCarga({ estado: 'carregando' });
+      // A sessão feita sem rede entra antes: o progresso e a próxima lição
+      // já saem atualizados. Se falhar, a tela abre do mesmo jeito.
+      await filaSessoes.sincronizar().catch(console.error);
+      if (cancelado) return;
       try {
         // A campanha manda: sem ela não há o que mostrar. Vem ANTES das
         // outras porque, sem campanha, o back responde 404 a todas elas (a
@@ -532,26 +537,27 @@ function Lobby() {
             nullSeFalhar(api.admin.parametros()),
           ]);
         const adiantado = sessao.campanhaAtiva() ? pedirResto() : null;
-        const campanha = await api.solo.campanhaAtual();
+        // Primeira vez no Solo: a campanha nasce aqui. O POST é idempotente
+        // (quem já tem recebe a que existe).
+        const existente = await api.solo.campanhaAtual();
+        const campanha = existente ?? (await api.solo.criarCampanha());
         if (cancelado) return;
 
         // O id da campanha vai para a sessão porque caminho.html e a tela
         // de treino leem dela. Sem campanha, a chave é limpa: um id velho
         // (campanha apagada, outra conta no mesmo navegador) mandaria a
         // tela de missões pedir uma campanha que não existe mais.
-        sessao.atualizarUsuario({ campanhaAtiva: campanha?.campanhaId ?? null });
-
-        if (campanha == null) {
-          // Primeira vez no Solo: o caminho cria a campanha e abre o
-          // tutorial. replace, para o voltar não cair aqui de novo.
-          window.location.replace(ROTA_CAMINHO);
-          return;
-        }
+        sessao.atualizarUsuario({ campanhaAtiva: campanha.campanhaId });
 
         // As outras vêm juntas, cada uma com a própria rede de segurança
         // (nullSeFalhar) — elas alimentam partes da tela, e uma falha numa
         // delas não pode derrubar a tela inteira.
-        const [sessoes, estatisticas, indicadores, licoes, parametros] = await (adiantado ?? pedirResto());
+        // Campanha recém-criada: o pedido adiantado (se houve) foi com o id
+        // velho e é refeito.
+        adiantado?.catch(() => {});
+        const [sessoes, estatisticas, indicadores, licoes, parametros] = await (existente && adiantado
+          ? adiantado
+          : pedirResto());
         if (cancelado) return;
 
         setCarga({
@@ -629,13 +635,11 @@ function Lobby() {
   }
 
   return (
-    // A moldura do Solo no lugar da nav em pílula. Nenhum item da barra
-    // lateral fica marcado: o dashboard não está nela, chega-se aqui pelo
-    // botão da pessoa, no topo. telaDaPessoa: esta É a tela daquele
-    // botão, então ele sai e o nome vira o título, no topo à esquerda.
-    <Moldura ativo={null} telaDaPessoa voltar={VOLTAR_INICIO_SOLO}>
+    // A moldura do Solo, com o item Início marcado. telaDaPessoa: esta É a
+    // tela do botão da pessoa, então ele sai e o nome vira o título, no
+    // topo à esquerda.
+    <Moldura ativo="inicio" telaDaPessoa>
       <div className="lobby-pagina">
-        {/* A volta ao caminho é o "← Início" do topo da moldura. */}
         <nav className="lobby-caminhos" aria-label="Ver mais">
           <a className="lobby-caminhos-link" href={ROTA_ESTATISTICAS}>
             Estatísticas <span aria-hidden="true">→</span>

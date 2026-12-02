@@ -530,6 +530,9 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
 
 /* O rótulo mono miúdo dos dois painéis: EXPERIÊNCIA e SEQUÊNCIA. */
 .lobby-rotulo {
+  /* É o <h2> de cada bloco do Início: sem a margem e o peso do título. */
+  margin: 0;
+  font-weight: inherit;
   font-family: var(--fonte-mono, "JetBrains Mono", ui-monospace, monospace);
   font-size: 9px;
   letter-spacing: 0.30em;
@@ -686,6 +689,9 @@ th[aria-sort="none"] .tabela-ordenar-seta { visibility: hidden; }
   justify-content: flex-start;
   gap: 22px 28px;
 }
+
+/* O título do bloco ocupa a linha inteira, acima do anel. */
+.lobby-personagem > .lobby-rotulo { flex-basis: 100%; }
 
 .lobby-personagem .lobby-identidade {
   flex: 1 1 200px;
